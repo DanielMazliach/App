@@ -89,6 +89,8 @@ section>h2 small,.foldh h2 small{font-weight:400;font-size:0.8824rem;letter-spac
 .panel{background:var(--surface);border-radius:14px;overflow:hidden}
 .foldh{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;background:0;border:0;padding:0;margin:0 4px 6px;
   font:inherit;color:inherit;text-align:start;-webkit-tap-highlight-color:transparent}
+.subh{font-size:0.8824rem;font-weight:600;color:var(--muted);margin:4px 16px 6px}
+.apisec #apis>.panel+.hint{margin-bottom:16px}
 .foldh h2{font-size:1.2941rem;font-weight:700;letter-spacing:-.016em;line-height:1.2;margin:0}
 .foldh .chev{width:9px;height:15px;flex:0 0 auto;fill:none;stroke:var(--tink);stroke-width:2.6;
   stroke-linecap:round;stroke-linejoin:round;transform:rotate(-90deg);transition:transform .22s var(--ease)}
@@ -336,6 +338,24 @@ table.cmp .d small{display:block;font-size:0.7059rem}
 textarea{width:100%;min-height:120px;border:0;border-radius:10px;background:var(--bg);padding:10px;font-size:0.7647rem;direction:ltr;font-family:ui-monospace,Menlo,monospace}
 svg.chart{display:block;width:100%;height:auto;touch-action:pan-y;direction:ltr}
 svg.chart text{font-family:var(--num);font-size:11px;fill:var(--ctext)}
+.zable{position:relative}
+.zbtn{position:absolute;left:8px;bottom:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.zbtn:active{background:var(--segbg)}
+.zbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pxwrap>.zbtn{top:-2px;bottom:auto;left:18px}
+.zoom{position:fixed;inset:0;z-index:35;background:var(--surface);overflow:hidden}
+.zoom .zin{position:absolute;left:0;top:0;display:flex;flex-direction:column;box-sizing:border-box;
+  padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.zoom .zin.rot{transform-origin:0 0;transform:translateX(100vw) rotate(90deg);
+  padding:12px max(16px,env(safe-area-inset-bottom)) 10px max(16px,env(safe-area-inset-top))}
+.zoom header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.zoom header h2{margin:0;font-size:1.0588rem;font-weight:600}
+.zoom .zx{width:36px;height:36px;border:0;border-radius:50%;background:var(--segbg);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer}
+.zoom .zx svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.zoom .zbody{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:4px 0}
+.zoom svg.chart,.zoom svg.pxchart{touch-action:none}
+.zoom svg.pxchart{height:auto}
+.zoom .pxwrap{margin:0}.zoom .pxhead{padding:0 4px 8px}
 svg.chart .g{stroke:var(--cgrid)}
 svg.chart .cross{stroke:var(--ccross)}
 svg.chart circle{stroke:var(--cring)}
@@ -715,7 +735,7 @@ function sampleEven(pts,max){
 function lineChart(pts,color,o={}){
   pts=sampleEven(pts,o.max);
   const anim=o.anim!==false;                    /* a chart draws itself in whenever it is opened */
-  const W=340,H=o.h||170,AX=46,PR=10,T=14,B=24,dark=!!o.dark;   // AX: width reserved for the value axis, on the left
+  const W=o.w||340,H=o.h||170,AX=46,PR=10,T=14,B=24,dark=!!o.dark;   // AX: width reserved for the value axis, on the left
   const vs=pts.map(p=>p.v);const {min,max,ticks}=niceTicks(Math.min(...vs),Math.max(...vs));const tf=tickFmt(ticks);
   /* the x axis is time, not position in the list: a month of silence is drawn a month wide, so
      entries made weekly and entries made quarterly no longer look alike. falls back to even
@@ -767,7 +787,7 @@ function pctScale(vals){
   return {min,max,ticks,dec:frac?(step<0.5?2:1):0};
 }
 function pctChart(series,o={}){
-  const W=340,H=o.h||190,AX=40,PR=10,T=14,B=24;
+  const W=o.w||340,H=o.h||190,AX=40,PR=10,T=14,B=24;
   const all=series.flatMap(s=>s.pts);
   if(all.length<2)return '';
   const tms=all.map(p=>Date.parse(p.d));
@@ -800,7 +820,7 @@ function wirePct(box,series){
   if(!box||offscreen)return;
   const svg=box.querySelector('svg.chart'),out=box.querySelector('.readout');if(!svg||!out)return;
   const hit=svg.querySelector('.hit'),cross=svg.querySelector('.cross');
-  const t0=+hit.dataset.t0,t1=+hit.dataset.t1,AX=50,R=320;        /* the plot runs x=50..320 */
+  const t0=+hit.dataset.t0,t1=+hit.dataset.t1,AX=50,R=svg.viewBox.baseVal.width-20;   /* the plot runs x=50..W-20 */
   const valAt=(pts,t)=>{
     const ts=pts.map(p=>Date.parse(p.d));
     if(t<ts[0]-864e5/2||t>ts[ts.length-1]+864e5/2)return null;     /* outside this line: say nothing */
@@ -813,8 +833,7 @@ function wirePct(box,series){
     return v==null?'':`<span class="n" style="color:${se.color}">${esc(se.name)} ${pct(v/100,1)}</span>`;
   }).filter(Boolean).join(' · ');
   const move=e=>{
-    const r=svg.getBoundingClientRect();
-    const vx=(e.clientX-r.left)*340/r.width;
+    const vx=vbX(svg,e);
     const f=Math.max(0,Math.min(1,(vx-AX)/(R-AX)));
     const t=t0+(t1-t0)*f,cx=AX+f*(R-AX);
     cross.setAttribute('x1',cx.toFixed(1));cross.setAttribute('x2',cx.toFixed(1));cross.setAttribute('visibility','visible');
@@ -828,6 +847,53 @@ function spark(vs,color){if(vs.length<2)return '';const lo=Math.min(...vs),hi=Ma
   const last=p.split(' ').pop().split(',');
   return `<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${p}"/><circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="${color}"/></svg>`}
 function readoutText(p,prev,fmt){let t=`<span class="n">${dlong(p.d)}</span> · <b class="n">${fmt(p.v)}</b>`;if(prev){const d=p.v-prev.v;t+=` · <span class="n ${cls(d,prev.v)}">${arrow(d,prev.v)} ${magBy(d,fmt)}</span>`}return t}
+/* where along the chart's own x axis a finger is. In the enlarged view on a phone held upright
+   the chart is turned a quarter clockwise, so its x axis runs down the screen. */
+function vbX(svg,e){
+  const r=svg.getBoundingClientRect(),W=svg.viewBox.baseVal.width;
+  return svg.closest('.zin.rot')?(e.clientY-r.top)*W/r.height:(e.clientX-r.left)*W/r.width;
+}
+/* ---------- a chart on the whole screen ----------
+   every chart carries a small button that opens it full size. The chart is drawn again for the
+   space it gets, not stretched, so the text stays its normal size and there is room for more
+   dates. A phone held upright gets the chart turned on its side, to be read with the phone
+   turned; a phone already turned sideways gets it straight. */
+const ZICON='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-5.5 5.5M3 17l5.5-5.5"/></svg>';
+function zoomable(box,spec){
+  if(!box||offscreen)return;
+  box.classList.add('zable');
+  let b=box.querySelector(':scope>.zbtn');
+  if(!b){b=document.createElement('button');b.type='button';b.className='zbtn';b.setAttribute('aria-label','הגדלת הגרף');b.innerHTML=ZICON;box.appendChild(b)}
+  b.onclick=e=>{e.stopPropagation();openZoom(spec)};
+}
+function openZoom(spec){
+  const z=document.createElement('div');z.className='zoom';z.setAttribute('role','dialog');z.setAttribute('aria-modal','true');z.setAttribute('aria-label',spec.title);
+  z.innerHTML=`<div class="zin"><header><h2>${esc(spec.title)}</h2><button type="button" class="zx" aria-label="סגירה"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></header><div class="zbody"></div></div>`;
+  document.body.appendChild(z);
+  const inn=z.querySelector('.zin'),body=z.querySelector('.zbody');
+  let lastKey='';
+  const draw=()=>{
+    const vw=innerWidth,vh=innerHeight,rot=vh>vw;
+    const key=vw+'x'+vh;if(key===lastKey)return;lastKey=key;
+    inn.classList.toggle('rot',rot);
+    inn.style.width=(rot?vh:vw)+'px';inn.style.height=(rot?vw:vh)+'px';
+    body.innerHTML='';
+    const cs=getComputedStyle(body);
+    const W=Math.floor(body.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight));
+    const H=Math.floor(body.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom))-28;
+    body.innerHTML=spec.draw(Math.max(W,200),Math.max(H,120))+'<p class="readout"></p>';
+    spec.wire(body);
+  };
+  const onKey=e=>{if(e.key==='Escape')close()};
+  const close=()=>{removeEventListener('resize',draw);removeEventListener('keydown',onKey);
+    if(calm()){z.remove();return}
+    z.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'}).onfinish=()=>z.remove()};
+  z.querySelector('.zx').onclick=close;
+  addEventListener('resize',draw);addEventListener('keydown',onKey);
+  draw();
+  if(!calm())z.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});
+  z.querySelector('.zx').focus({preventScroll:true});
+}
 function wireChart(box,pts,fmt){
   if(!box||offscreen)return;
   pts=sampleEven(pts);
@@ -835,7 +901,7 @@ function wireChart(box,pts,fmt){
   const hit=svg.querySelector('.hit'),cross=svg.querySelector('.cross');const xs=hit.dataset.xs.split(',').map(Number);
   const show=i=>{out.innerHTML=readoutText(pts[i],pts[i-1],fmt)};
   out.innerHTML='<span class="flat">גע בגרף כדי לראות נקודה</span>';
-  const move=e=>{const r=svg.getBoundingClientRect();const px=(e.clientX-r.left)*340/r.width;let b=0;xs.forEach((v,i)=>{if(Math.abs(v-px)<Math.abs(xs[b]-px))b=i});
+  const move=e=>{const px=vbX(svg,e);let b=0;xs.forEach((v,i)=>{if(Math.abs(v-px)<Math.abs(xs[b]-px))b=i});
     cross.setAttribute('x1',xs[b]);cross.setAttribute('x2',xs[b]);cross.setAttribute('visibility','visible');show(b)};
   hit.addEventListener('pointerdown',move);hit.addEventListener('pointermove',move);
 }
@@ -970,7 +1036,9 @@ function viewHome(){
   if(moved&&!calm()&&!PRIV())view.querySelectorAll('.hero .deltas>div').forEach((el,i)=>
     el.animate([{opacity:0,transform:`translateY(${dPrev<0?-7:7}px)`},{opacity:1,transform:'none'}],
       {duration:400,delay:90+i*55,easing:'cubic-bezier(.32,.72,0,1)',fill:'backwards'}));
-  wireChart($('#ch-total'),win.map((u,i)=>({d:u.date,v:winC[i].total})),ils);
+  {const zp=win.map((u,i)=>({d:u.date,v:winC[i].total}));
+   wireChart($('#ch-total'),zp,ils);
+   zoomable($('#ch-total'),{title:'כל החשבונות',draw:(W,H)=>lineChart(zp,chartInk(),{w:W,h:H,label:'סה״כ הון לאורך זמן'}),wire:b=>wireChart(b,zp,ils)})}
   setTop(ils(last.total),true);
 }
 
@@ -1052,7 +1120,10 @@ function openAccount(id,from){
   openLayer(h,true,origin);
   wireFolds(stack[stack.length-1].el);
   wireChart($('#ch-acc'),mpts,mfmt);
-  tr.forEach((f,i)=>wireChart($('#ch-t'+i),U.map(u=>({d:u.date,v:u.vals[f[0]]*q})),isUsd?usd:ils));
+  zoomable($('#ch-acc'),{title:a.short,draw:(W,H)=>lineChart(mpts,acol(a.color),{w:W,h:H,label:a.name}),wire:b=>wireChart(b,mpts,mfmt)});
+  tr.forEach((f,i)=>{const zp=U.map(u=>({d:u.date,v:u.vals[f[0]]*q})),zf=isUsd?usd:ils;
+    wireChart($('#ch-t'+i),zp,zf);
+    zoomable($('#ch-t'+i),{title:a.short+' · '+f[1],draw:(W,H)=>lineChart(zp,acol(a.color),{w:W,h:H,label:f[1]}),wire:b=>wireChart(b,zp,zf)})});
 }
 
 function viewUpdates(){
@@ -1343,7 +1414,8 @@ function viewCompare(){
     }
     catch(e){sp.textContent='+ S&P 500';toast(e.message==='rate'?'חריגה ממגבלת הבקשות לדקה':e.message==='key'?'מפתח Twelve Data נדחה':'לא הצלחתי למשוך את המדד')}
   };
-  if(pick.length)wirePct($('#ch-pct'),pick);
+  if(pick.length){wirePct($('#ch-pct'),pick);
+    zoomable($('#ch-pct'),{title:'מי צמח יותר',draw:(W,H)=>pctChart(pick,{w:W,h:H,label:'שינוי באחוזים'}),wire:b=>wirePct(b,pick)})}
 }
 
 /* ---------- the account book ----------
@@ -1487,7 +1559,7 @@ function openCmpCfg(){
 }
 function viewSettings(){
   setTop('הגדרות');
-  setTimeout(()=>{const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=k.value.trim().slice(0,80);save()};
+  setTimeout(()=>{wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=k.value.trim().slice(0,80);save()};
     const t=$('#tdkey');if(t)t.onchange=()=>{S.td=t.value.trim().slice(0,80);PX={};save()}},0);
   const m=meta();const locked=!!cryptoKey;const p=PRIV();
   view.innerHTML=`<div class="pagehead"><h1>הגדרות</h1><p>גיבוי, נעילה ונתונים</p></div>
@@ -1500,14 +1572,15 @@ function viewSettings(){
   ${ACCOUNTS.map(a=>`<button class="row" data-acced="${esc(a.id)}"><span class="spine" style="background:${acol(a.color)}"></span><span><span class="nm">${esc(a.name)}</span><div class="sub">${a.fields.length===1?'רכיב אחד':a.fields.length+' רכיבים'}${a.cur==='USD'?' · דולר':''}${plinkOf(a.id).length?' · קובץ מהבנק':''}</div></span><span class="val"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5l-6 6 6 6"/></svg></button>`).join('')}
   ${ACCOUNTS.length?'':'<div class="row plain"><span class="nm flat">עוד לא הוגדרו חשבונות</span></div>'}
   </div>${ACCOUNTS.length>1?`<div class="panel" style="margin-top:10px"><button class="row plain" data-act="cmpcfg"><span><span class="nm">חשבונות בהשוואה</span><div class="sub">${(()=>{const n=ACCOUNTS.filter(a=>!S.cmpx[a.id]).length;return n===ACCOUNTS.length?'כולם':n+' מתוך '+ACCOUNTS.length})()}</div></span><span class="val"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5l-6 6 6 6"/></svg></button></div>`:''}<div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="accnew">הוספת חשבון</button></div></section>`}
-  ${p?'':`<section><h2>המלצות אנליסטים</h2><div class="panel">
+  ${p?'':`<section class="apisec">${foldHead('apis','מפתחות API','',!!viewSettings.apiOpen)}<div id="apis" ${viewSettings.apiOpen?'':'hidden'}>
+  <h3 class="subh">המלצות אנליסטים</h3><div class="panel">
   <div class="fld wide"><label for="fhkey">מפתח API</label><input id="fhkey" type="password" value="${esc(S.fh)}" placeholder="finnhub.io" autocomplete="off" spellcheck="false"></div>
   </div><div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="recall">רענון כל ההמלצות</button></div>
-  <p class="hint">מפתח חינמי מ-finnhub.io. הוא נשמר מוצפן במכשיר הזה בלבד — לא בקוד של האתר. ההמלצות זמינות למניות הנסחרות בארה״ב; למניות בתל אביב, לאג״ח ולקרנות אין כיסוי.</p></section>
-  <section><h2>גרף מחיר</h2><div class="panel">
+  <p class="hint">מפתח חינמי מ-finnhub.io. הוא נשמר מוצפן במכשיר הזה בלבד — לא בקוד של האתר. ההמלצות זמינות למניות הנסחרות בארה״ב; למניות בתל אביב, לאג״ח ולקרנות אין כיסוי.</p>
+  <h3 class="subh">גרף מחיר</h3><div class="panel">
   <div class="fld wide"><label for="tdkey">מפתח API</label><input id="tdkey" type="password" value="${esc(S.td)}" placeholder="twelvedata.com" autocomplete="off" spellcheck="false"></div>
   </div>
-  <p class="hint">מפתח חינמי מ-twelvedata.com, גם הוא מוצפן במכשיר בלבד. הוא מביא שנה של מחירי סגירה יומיים לניירות הנסחרים בארה״ב, ונמשך כשנכנסים לנייר. לכל יתר הניירות הגרף נבנה מהקבצים שהעלית.</p></section>`}
+  <p class="hint">מפתח חינמי מ-twelvedata.com, גם הוא מוצפן במכשיר בלבד. הוא מביא שנה של מחירי סגירה יומיים לניירות הנסחרים בארה״ב, ונמשך כשנכנסים לנייר. לכל יתר הניירות הגרף נבנה מהקבצים שהעלית.</p></div></section>`}
   <section><h2>גיבוי</h2><div class="panel pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">הנתונים נשמרים רק במכשיר הזה. מחיקת האפליקציה ממסך הבית או ניקוי נתוני Safari מוחקים אותם, אז כדאי לשמור גיבוי אחרי כל עדכון.${m.lastBackup?` גיבוי אחרון: <span class="n">${new Date(m.lastBackup).toLocaleDateString('he-IL')}</span>.`:''}</p>
   <div class="stackbtns"><button class="btn" data-act="backup">שמירת גיבוי</button><button class="btn ghost" data-act="csv">ייצוא לאקסל (CSV)</button><button class="btn ghost" data-act="import">טעינת גיבוי</button></div></div></section>
   <section><h2>נעילה</h2><div class="panel pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">${locked?'האפליקציה נעולה בקוד, והנתונים שמורים מוצפנים במכשיר. הקוד נדרש בפתיחה, ושוב אחרי שהאפליקציה הייתה ברקע יותר משתי דקות.':'אפשר לנעול את האפליקציה בקוד. הנתונים יישמרו מוצפנים, ובלי הקוד אי אפשר לשחזר אותם.'}</p>
@@ -1599,21 +1672,20 @@ function wireScrub(box,pts){
     val.textContent=fmt(p.v);dl.textContent=base;dl.className='n pxdelta '+cls(d,first);
     when.textContent=baseWhen;cross.setAttribute('opacity','0');knob.setAttribute('opacity','0');
   };
-  const at=cx=>{
-    const r=svg.getBoundingClientRect();
-    const vx=(cx-r.left)/r.width*svg.viewBox.baseVal.width;
+  const at=e=>{
+    const vx=vbX(svg,e);
     let best=0,bd=Infinity;
     for(let i=0;i<xs.length;i++){const dd=Math.abs(xs[i]-vx);if(dd<bd){bd=dd;best=i}}
     show(best);
   };
   let on=false;
-  hit.addEventListener('pointerdown',e=>{on=true;hit.setPointerCapture(e.pointerId);at(e.clientX)});
-  hit.addEventListener('pointermove',e=>{if(on)at(e.clientX)});
+  hit.addEventListener('pointerdown',e=>{on=true;hit.setPointerCapture(e.pointerId);at(e)});
+  hit.addEventListener('pointermove',e=>{if(on)at(e)});
   for(const ev of ['pointerup','pointercancel','pointerleave'])hit.addEventListener(ev,()=>{if(on){on=false;rest()}});
 }
 /* no axes, no grid, no markers — just the line, its baseline and a fill under it */
-function pxChart(pts,col,label){
-  const W=358,H=170,PADY=10;
+function pxChart(pts,col,label,W=358,H=170){
+  const PADY=10;
   const vs=pts.map(p=>p.v);
   let lo=Math.min(...vs),hi=Math.max(...vs);
   if(hi===lo){hi+=Math.abs(hi)*0.01||1;lo-=Math.abs(lo)*0.01||1}
@@ -2684,10 +2756,17 @@ function openHolding(accId,id){
       /* wireChart opens on the last point, which the headline already states; leave the line for
          the reader's own finger instead of saying the same number twice */
       const ro=px.querySelector('.readout');if(ro)ro.innerHTML='<span class="flat">גע בגרף כדי לראות נקודה</span>';
+      const p0=dat.pts[0].v,dd=dat.pts[dat.pts.length-1].v-p0,c0=cls(dd,p0);
+      const fcol=c0==='up'?'var(--up)':c0==='down'?'var(--down)':'var(--muted)';
+      zoomable(px,{title:x.name,draw:(W,H)=>lineChart(dat.pts,fcol,{w:W,h:H,label:'מחיר '+x.name}),wire:b=>wireChart(b,dat.pts,pxFmt())});
       return;
     }
     px.querySelectorAll('[data-pxr]').forEach(b=>b.onclick=()=>{pxRange=b.dataset.pxr;paintPx()});
     wireScrub(px,pxSlice(dat.pts,pxRange));
+    zoomable(px,{title:x.name,draw:(W,H)=>{
+        const win=pxSlice(dat.pts,pxRange),col=px.dataset.col,head=px.querySelector('.pxhead').outerHTML;
+        return `<div class="pxwrap">${head}${pxChart(win,col,'מחיר '+x.name,W,Math.max(120,H-56))}</div>`},
+      wire:b=>wireScrub(b,pxSlice(dat.pts,pxRange))});
   };
   const wirePxBtn=()=>{const pl=L.el.querySelector('[data-pxload]');if(pl)pl.onclick=()=>pullPx(true)};
   const paintPx=()=>{
