@@ -436,7 +436,7 @@ function setConfig(list){const ok=[];for(const a of Array.isArray(list)?list:[])
   /* components switched off: their keys, so switching one back on reuses the key its history sits under */
   gone:cleanFields(a.gone)})}ACCOUNTS=ok;FIELDS=ok.flatMap(a=>a.fields.map(f=>f[0]))}
 const KEY='ft.data.v1', META='ft.meta.v1';
-let S={updates:[],ports:{},ptype:{},plink:{},priv:false,pmask:{},fh:'',tick:{},rec:{}}, cryptoKey=null, encMeta=null, tab='home';
+let S={updates:[],ports:{},ptype:{},plink:{},priv:false,pmask:{},cmpx:{},fh:'',tick:{},rec:{}}, cryptoKey=null, encMeta=null, tab='home';
 
 const num=v=>{
   if(typeof v==='number')return Number.isFinite(v)?v:0;
@@ -557,7 +557,7 @@ function save(){
      only plaintext write over an encrypted one is removing the lock, which says so explicitly. */
   if(!cryptoKey&&!plainOK){const r=readRaw();if(r&&r.enc)return saveChain}
   saveChain=saveChain.then(async()=>{
-    const plain=JSON.stringify({v:4,accounts:ACCOUNTS,updates:S.updates,ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec});
+    const plain=JSON.stringify({v:4,accounts:ACCOUNTS,updates:S.updates,ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec});
     let out;
     if(cryptoKey){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,new TextEncoder().encode(plain));out={enc:1,salt:encMeta.salt,iv:b64(iv),ct:b64(ct)};if(encMeta.pinLen)out.pinLen=encMeta.pinLen}
     else out={enc:0,data:JSON.parse(plain)};
@@ -577,7 +577,7 @@ function lockNow(){
   if(!cryptoKey||document.querySelector('.lock'))return;
   cryptoKey=null;                       // the key leaves memory until the code is re-entered
   closeAllLayers();
-  S.updates=[];S.ports={};S.ptype={};S.plink={};S.priv=false;S.pmask={};S.fh='';S.td='';S.tick={};S.rec={};PX={};
+  S.updates=[];S.ports={};S.ptype={};S.plink={};S.priv=false;S.pmask={};S.cmpx={};S.fh='';S.td='';S.tick={};S.rec={};PX={};
   setConfig([]);pageCache={};for(const k in rollMem)delete rollMem[k];
   $('#tabbar').hidden=true;view.innerHTML='';
   lockScreen();
@@ -616,7 +616,7 @@ async function unlock(pass){
 /* merge: a restore brings in what the backup holds and leaves alone what it does not, so loading
    an older file cannot wipe a newer snapshot or the API keys. boot and unlock pass fresh=true. */
 function loadPorts(d,fresh){
-  if(fresh){S.ports={};S.ptype={};S.plink={};S.pmask={};S.tick={};S.rec={};S.fh='';S.td=''}
+  if(fresh){S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.tick={};S.rec={};S.fh='';S.td=''}
   if(fresh||'priv' in d)S.priv=!!d.priv;
   if(typeof d.fh==='string'&&(fresh||d.fh.trim()))S.fh=d.fh.trim().slice(0,80);
   if(typeof d.td==='string'&&(fresh||d.td.trim()))S.td=d.td.trim().slice(0,80);
@@ -624,6 +624,7 @@ function loadPorts(d,fresh){
   for(const k in (d.rec||{})){const r=d.rec[k];if(r&&typeof r==='object')S.rec[String(k)]={ts:num(r.ts),sb:num(r.sb),b:num(r.b),h:num(r.h),s:num(r.s),ss:num(r.ss),period:String(r.period||''),tm:num(r.tm),tl:num(r.tl),th:num(r.th),px:num(r.px)}}
   const ok=new Set(ACCOUNTS.map(a=>a.id));
   for(const id in (d.pmask||{}))if(ok.has(id)&&['half','hide'].includes(d.pmask[id]))S.pmask[id]=d.pmask[id];
+  for(const id in (d.cmpx||{}))if(ok.has(id)&&d.cmpx[id]===true)S.cmpx[id]=true;
   for(const id in (d.ports||{})){
     if(!ok.has(id))continue;
     const list=(Array.isArray(d.ports[id])?d.ports[id]:[]).filter(p=>p&&/^\d{4}-\d{2}-\d{2}$/.test(p.date)).map(cleanSnap);
@@ -1257,10 +1258,12 @@ function fxExposure(){
 }
 const SPYCOL='#6D4AC4';
 /* the percent chart's menu: the total, each account, and the index when a key is set */
+/* the accounts the compare page lists: every visible one, less those switched off in settings */
+const cmpAcc=()=>visAcc().filter(a=>!(S.cmpx&&S.cmpx[a.id]));
 function cmpSeries(){
   const U=sorted(),C=U.map(calc);
   const out=[{id:'total',name:'כל החשבונות',color:chartInk(),wide:true,pts:U.map((u,i)=>({d:u.date,v:C[i].total}))}];
-  for(const a of visAcc())out.push({id:a.id,name:a.short,color:acol(a.color),
+  for(const a of cmpAcc())out.push({id:a.id,name:a.short,color:acol(a.color),
     /* in shekels, like the table above it, so both say the same percent */
     pts:U.map((u,i)=>({d:u.date,v:C[i].acc[a.id]}))});
   const spy=PX.SPY&&PX.SPY.pts;
@@ -1293,10 +1296,10 @@ function viewCompare(){
     let sa=0,sb=0;for(const [nm,va,vb,col] of rows){sa+=va;sb+=vb;const d=vb-va;
       t+=`<tr><td>${col?`<span style="color:${col}">●</span> `:''}${nm}</td><td class="n">${compact(va)}</td><td class="n">${compact(vb)}</td><td class="d"><span class="n ${cls(d)}">${arrow(d)} ${magIls(d)}</span><small class="n ${cls(d)}">${va?pct(d/va):''}</small></td></tr>`}
     const d=sb-sa;return t+`<tr class="tot"><td>סה״כ</td><td class="n">${compact(sa)}</td><td class="n">${compact(sb)}</td><td class="d"><span class="n ${cls(d)}">${arrow(d)} ${magIls(d)}</span><small class="n ${cls(d)}">${sa?pct(d/sa,2):''}</small></td></tr></tbody></table></div></section>`};
-  h+=tbl('לפי חשבון',visAcc().map(a=>[esc(a.short),ca.acc[a.id],cb.acc[a.id],acol(a.color)]));
+  h+=tbl('לפי חשבון',cmpAcc().map(a=>[esc(a.short),ca.acc[a.id],cb.acc[a.id],acol(a.color)]));
   /* ---- the percent chart: any number of series, each from its own starting point ---- */
   const all=cmpSeries();
-  if(!st.sel||!st.sel.length)st.sel=['total',...visAcc().slice(0,1).map(a=>a.id)];
+  if(!st.sel||!st.sel.length)st.sel=['total',...cmpAcc().slice(0,1).map(a=>a.id)];
   /* the chart answers the question the two pickers ask, so it covers exactly the chosen window
      and every line is re-based to its first point inside it */
   const from=A.date<B.date?A.date:B.date,to=A.date<B.date?B.date:A.date;
@@ -1422,7 +1425,7 @@ function openAccEditor(id){
     const del=L.el.querySelector('#ac-del');
     if(del)del.onclick=async()=>{
       if(!confirm('למחוק את החשבון? הסכומים שהוזנו עבורו יימחקו מכל העדכונים.'))return;
-      delete S.ports[a.id];delete S.plink[a.id];delete S.pmask[a.id];
+      delete S.ports[a.id];delete S.plink[a.id];delete S.pmask[a.id];delete S.cmpx[a.id];
       const keys=[...a.fields,...a.gone].map(f=>f[0]);
       for(const u of S.updates)for(const k of keys)delete u.vals[k];
       setConfig(ACCOUNTS.filter(x=>x.id!==a.id));S.updates=clean(S.updates);
@@ -1470,6 +1473,18 @@ function openPrivCfg(){
     b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));
   });
 }
+function openCmpCfg(){
+  openLayer(`<div class="sheet modal" role="dialog" aria-label="חשבונות בהשוואה"><header><span class="grab" aria-hidden="true"></span><button data-close>סגירה</button><h2>חשבונות בהשוואה</h2><span></span></header><div class="body">
+  <section><div class="panel">${ACCOUNTS.map(a=>`<div class="row plain"><span class="spine" style="background:${acol(a.color)}"></span><span class="nm">${esc(a.name)}</span>
+  <span class="val"><button class="sw" data-cx="${esc(a.id)}" role="switch" aria-checked="${!S.cmpx[a.id]}" aria-label="${esc(a.short)}"><i></i></button></span></div>`).join('')}</div></section></div></div>`);
+  layer.querySelectorAll('[data-cx]').forEach(b=>b.onclick=async()=>{
+    const id=b.dataset.cx;
+    if(S.cmpx[id])delete S.cmpx[id];else S.cmpx[id]=true;
+    b.setAttribute('aria-checked',!S.cmpx[id]);
+    const st=viewCompare.st;if(st&&st.sel)st.sel=st.sel.filter(x=>x!==id);
+    await save();render();
+  });
+}
 function viewSettings(){
   setTop('הגדרות');
   setTimeout(()=>{const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=k.value.trim().slice(0,80);save()};
@@ -1484,7 +1499,7 @@ function viewSettings(){
   ${p?'':`<section><h2>חשבונות</h2><div class="panel">
   ${ACCOUNTS.map(a=>`<button class="row" data-acced="${esc(a.id)}"><span class="spine" style="background:${acol(a.color)}"></span><span><span class="nm">${esc(a.name)}</span><div class="sub">${a.fields.length===1?'רכיב אחד':a.fields.length+' רכיבים'}${a.cur==='USD'?' · דולר':''}${plinkOf(a.id).length?' · קובץ מהבנק':''}</div></span><span class="val"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5l-6 6 6 6"/></svg></button>`).join('')}
   ${ACCOUNTS.length?'':'<div class="row plain"><span class="nm flat">עוד לא הוגדרו חשבונות</span></div>'}
-  </div><div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="accnew">הוספת חשבון</button></div></section>`}
+  </div>${ACCOUNTS.length>1?`<div class="panel" style="margin-top:10px"><button class="row plain" data-act="cmpcfg"><span><span class="nm">חשבונות בהשוואה</span><div class="sub">${(()=>{const n=ACCOUNTS.filter(a=>!S.cmpx[a.id]).length;return n===ACCOUNTS.length?'כולם':n+' מתוך '+ACCOUNTS.length})()}</div></span><span class="val"></span><svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5l-6 6 6 6"/></svg></button></div>`:''}<div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="accnew">הוספת חשבון</button></div></section>`}
   ${p?'':`<section><h2>המלצות אנליסטים</h2><div class="panel">
   <div class="fld wide"><label for="fhkey">מפתח API</label><input id="fhkey" type="password" value="${esc(S.fh)}" placeholder="finnhub.io" autocomplete="off" spellcheck="false"></div>
   </div><div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="recall">רענון כל ההמלצות</button></div>
@@ -1822,7 +1837,7 @@ async function shareFile(name,text,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);return true;
 }
 async function doBackup(){if(!S.updates.length){toast('אין עדיין נתונים לגיבוי');return}
-  const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec},null,1),'application/json');
+  const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec},null,1),'application/json');
   if(ok){setMeta({lastBackup:Date.now()});toast('הגיבוי נוצר');render()}}
 async function doCsv(){if(!S.updates.length){toast('אין עדיין נתונים לייצוא');return}
   const head=['תאריך',...ACCOUNTS.flatMap(a=>a.fields.map(f=>a.short+' – '+f[1])),'שער דולר','סה״כ הון (₪)'];
@@ -3045,7 +3060,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.edit)openForm(t.dataset.edit);
   else if('close' in t.dataset)closeLayer();
   else ({new:()=>ACCOUNTS.length?openForm():openImport(),backup:doBackup,csv:doCsv,import:openImport,setpass:setPass,rmpass:rmPass,locknow:lockNow,
-    privcfg:openPrivCfg,
+    privcfg:openPrivCfg,cmpcfg:openCmpCfg,
     treemap:openTreemap,
     spread:openSpread,
     recall:async()=>{const k=$('#fhkey');if(k)S.fh=k.value.trim().slice(0,80);
@@ -3061,7 +3076,7 @@ document.addEventListener('click',e=>{
     },
     wipe:async()=>{if(!await askCode('מחיקת כל הנתונים'))return;
       if(!confirm('למחוק את כל הנתונים מהמכשיר? אי אפשר לבטל את הפעולה.'))return;if(!confirm('בטוחים? ודאו שיש לכם גיבוי.'))return;
-      S.updates=[];S.ports={};S.ptype={};S.plink={};S.pmask={};S.tick={};S.rec={};S.fh='';S.td='';S.priv=false;PX={};pxErr={};
+      S.updates=[];S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.tick={};S.rec={};S.fh='';S.td='';S.priv=false;PX={};pxErr={};
       setConfig([]);await save();tab='home';render();toast('הנתונים נמחקו')}})[t.dataset.act]?.();
 });
 function start(){$('#tabbar').hidden=false;render();
