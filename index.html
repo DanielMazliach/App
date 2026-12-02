@@ -3037,7 +3037,8 @@ const tabSwipe={busy:false};
     if(pending)finishNow();
     if(!canStart())return;
     if(e.pointerType==='mouse'&&e.button!==0)return;
-    if(e.target.closest('.sheet,input,select,textarea,.chiprow,.segbar'))return;
+    /* a sideways drag on a chart reads the chart; it does not turn the page */
+    if(e.target.closest('.sheet,input,select,textarea,.chiprow,.segbar,svg.chart,svg.pxchart,.zoom'))return;
     armed=true;on=false;eat=false;sx=e.clientX;sy=e.clientY;pid=e.pointerId;
   },{passive:true});
   addEventListener('pointermove',e=>{
