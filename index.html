@@ -338,7 +338,7 @@ table.cmp .d small{display:block;font-size:0.7059rem}
 textarea{width:100%;min-height:120px;border:0;border-radius:10px;background:var(--bg);padding:10px;font-size:0.7647rem;direction:ltr;font-family:ui-monospace,Menlo,monospace}
 svg.chart{display:block;width:100%;height:auto;touch-action:pan-y;direction:ltr}
 svg.chart text{font-family:var(--num);font-size:11px;fill:var(--ctext)}
-.zable{position:relative}
+.zable{position:relative;touch-action:pan-y}
 .zbtn{position:absolute;left:8px;bottom:6px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .zbtn:active{background:var(--segbg)}
 .zbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -839,7 +839,8 @@ function wirePct(box,series){
     cross.setAttribute('x1',cx.toFixed(1));cross.setAttribute('x2',cx.toFixed(1));cross.setAttribute('visibility','visible');
     out.innerHTML=`<span class="n">${dlong(new Date(t).toISOString().slice(0,10))}</span> · `+at(t);
   };
-  hit.addEventListener('pointerdown',move);hit.addEventListener('pointermove',move);
+  const onBox=e=>{if(!e.target.closest('button'))move(e)};
+  box.addEventListener('pointerdown',onBox);box.addEventListener('pointermove',onBox);
   out.innerHTML='<span class="flat">גע בגרף כדי לראות תאריך</span>';
 }
 function spark(vs,color){if(vs.length<2)return '';const lo=Math.min(...vs),hi=Math.max(...vs),sp=hi-lo||1;
@@ -903,7 +904,8 @@ function wireChart(box,pts,fmt){
   out.innerHTML='<span class="flat">גע בגרף כדי לראות נקודה</span>';
   const move=e=>{const px=vbX(svg,e);let b=0;xs.forEach((v,i)=>{if(Math.abs(v-px)<Math.abs(xs[b]-px))b=i});
     cross.setAttribute('x1',xs[b]);cross.setAttribute('x2',xs[b]);cross.setAttribute('visibility','visible');show(b)};
-  hit.addEventListener('pointerdown',move);hit.addEventListener('pointermove',move);
+  const onBox=e=>{if(!e.target.closest('button'))move(e)};
+  box.addEventListener('pointerdown',onBox);box.addEventListener('pointermove',onBox);
 }
 
 /* ---------- rolling numbers ----------
@@ -1679,9 +1681,10 @@ function wireScrub(box,pts){
     show(best);
   };
   let on=false;
-  hit.addEventListener('pointerdown',e=>{on=true;hit.setPointerCapture(e.pointerId);at(e)});
-  hit.addEventListener('pointermove',e=>{if(on)at(e)});
-  for(const ev of ['pointerup','pointercancel','pointerleave'])hit.addEventListener(ev,()=>{if(on){on=false;rest()}});
+  const area=box;
+  area.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;on=true;try{area.setPointerCapture(e.pointerId)}catch(_){};at(e)});
+  area.addEventListener('pointermove',e=>{if(on)at(e)});
+  for(const ev of ['pointerup','pointercancel','pointerleave'])area.addEventListener(ev,()=>{if(on){on=false;rest()}});
 }
 /* no axes, no grid, no markers — just the line, its baseline and a fill under it */
 function pxChart(pts,col,label,W=358,H=170){
@@ -3039,6 +3042,7 @@ const tabSwipe={busy:false};
     if(e.pointerType==='mouse'&&e.button!==0)return;
     /* a sideways drag on a chart reads the chart; it does not turn the page */
     if(e.target.closest('.sheet,input,select,textarea,.chiprow,.segbar,svg.chart,svg.pxchart,.zoom'))return;
+    {const pn=e.target.closest('.panel,.pxwrap');if(pn&&pn.querySelector('svg.chart,svg.pxchart'))return}
     armed=true;on=false;eat=false;sx=e.clientX;sy=e.clientY;pid=e.pointerId;
   },{passive:true});
   addEventListener('pointermove',e=>{
