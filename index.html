@@ -561,7 +561,9 @@ const qtyF=v=>v%1?new Intl.NumberFormat('en-US',{maximumFractionDigits:4}).forma
 const compact=v=>{const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(a>=1e7?1:2)+'M':a>=1e4?(v/1e3).toFixed(a>=1e5?0:1)+'K':nf0.format(v)};
 
 /* ---------- storage (optionally encrypted on device) ---------- */
-const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+/* in slices: spreading the whole buffer into one call passes one argument per byte, and once the
+   data grows past what Safari allows in a single call the save fails with a stack overflow */
+const b64=b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=0x2000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x2000));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function deriveKey(pass,salt){
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
