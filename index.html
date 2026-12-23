@@ -640,8 +640,8 @@ async function unlock(pass){
 function loadPorts(d,fresh){
   if(fresh){S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.tick={};S.rec={};S.fh='';S.td=''}
   if(fresh||'priv' in d)S.priv=!!d.priv;
-  if(typeof d.fh==='string'&&(fresh||d.fh.trim()))S.fh=d.fh.trim().slice(0,80);
-  if(typeof d.td==='string'&&(fresh||d.td.trim()))S.td=d.td.trim().slice(0,80);
+  if(typeof d.fh==='string'&&(fresh||d.fh.trim()))S.fh=keyClean(d.fh);
+  if(typeof d.td==='string'&&(fresh||d.td.trim()))S.td=keyClean(d.td);
   for(const k in (d.tick||{})){const v=String(d.tick[k]||'').toUpperCase().replace(/[^A-Z0-9.\-]/g,'').slice(0,12);if(v)S.tick[String(k)]=v}
   for(const k in (d.rec||{})){const r=d.rec[k];if(r&&typeof r==='object')S.rec[String(k)]={ts:num(r.ts),sb:num(r.sb),b:num(r.b),h:num(r.h),s:num(r.s),ss:num(r.ss),period:String(r.period||''),tm:num(r.tm),tl:num(r.tl),th:num(r.th),px:num(r.px)}}
   const ok=new Set(ACCOUNTS.map(a=>a.id));
@@ -664,6 +664,7 @@ function loadPorts(d,fresh){
   }
 }
 const str=(v,n)=>String(v??'').slice(0,n);
+const keyClean=v=>String(v||'').replace(/[^A-Za-z0-9_\-]/g,'').slice(0,80);
 function cleanHold(h){
   if(!h||typeof h!=='object')return null;
   const o={id:str(h.id,40),name:str(h.name,140),sym:str(h.sym,24),cur:str(h.cur||'שקל',12),
@@ -1563,8 +1564,8 @@ function openCmpCfg(){
 }
 function viewSettings(){
   setTop('הגדרות');
-  setTimeout(()=>{wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=k.value.trim().slice(0,80);save()};
-    const t=$('#tdkey');if(t)t.onchange=()=>{S.td=t.value.trim().slice(0,80);PX={};save()}},0);
+  setTimeout(()=>{wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=keyClean(k.value);k.value=S.fh;save()};
+    const t=$('#tdkey');if(t)t.onchange=()=>{S.td=keyClean(t.value);t.value=S.td;PX={};save()}},0);
   const m=meta();const locked=!!cryptoKey;const p=PRIV();
   view.innerHTML=`<div class="pagehead"><h1>הגדרות</h1><p>גיבוי, נעילה ונתונים</p></div>
   <section><h2>מצב פרטי</h2><div class="panel">
@@ -1797,7 +1798,12 @@ async function fetchRec(sym){
     const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),9000);
     try{const r=await fetch(base+path+'&token='+encodeURIComponent(S.fh),{signal:ctl.signal});
       clearTimeout(t);
-      if(r.status===401||r.status===403)throw new Error('key');
+      /* 401 is a bad key. Finnhub also answers 403 for a symbol the free plan does not cover
+         (a ticker with a dot, a non-US listing); that is about the symbol, not the key, so the
+         rest of the portfolio carries on. Only a 403 that says the key is invalid stops it. */
+      if(r.status===401)throw new Error('key');
+      if(r.status===403){const t=await r.text().catch(()=>'');throw new Error(/invalid api key|api key|token/i.test(t)&&!/access to this resource/i.test(t)?'key':'empty')}
+      if(r.status===429)throw new Error('rate');
       if(!r.ok)throw new Error('http');
       return await r.json();
     }finally{clearTimeout(t)}
@@ -3149,7 +3155,7 @@ document.addEventListener('click',e=>{
     privcfg:openPrivCfg,cmpcfg:openCmpCfg,
     treemap:openTreemap,
     spread:openSpread,
-    recall:async()=>{const k=$('#fhkey');if(k)S.fh=k.value.trim().slice(0,80);
+    recall:async()=>{const k=$('#fhkey');if(k){S.fh=keyClean(k.value);k.value=S.fh}
       if(!S.fh){toast('צריך מפתח');return}
       await save();toast('מושך…');const n=await refreshRecs(true);
       toast(n?'עודכנו '+n+' ניירות':'אין ניירות מקושרים');},
