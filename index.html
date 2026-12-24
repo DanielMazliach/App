@@ -541,6 +541,45 @@ html{overflow-x:hidden;overflow-x:clip}
  #tabbar.compact>div,#tabbar.compact>.plus{transform:none}
  .btn,.row,.sw,.sw i{transition:none}
 }
+
+/* Updates: a single editable entry per date, newest first. */
+.history{margin:18px 16px}
+.history section{margin:24px 0 0}
+.history h2{font-size:1.13rem}
+.latestEntry,.historyRow{width:100%;text-align:start;position:relative;background:var(--surface)}
+.latestEntry{display:block;padding:18px;border-radius:24px;background:linear-gradient(120deg,var(--pill),transparent 70%),var(--surface)}
+.entryHead,.entryFoot,.fxNow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:.83rem}
+.entryHead{font-weight:600;color:var(--tink)}
+.entryHead bdi,.entryFoot,.fxNow{color:var(--muted)}
+.entrySum{display:block;font-size:min(2.05rem,8vw);font-weight:700;letter-spacing:-.035em;margin:12px 0 4px;text-align:right;white-space:normal;overflow-wrap:anywhere}
+.entryDiff{display:flex;align-items:center;flex-wrap:wrap;font-size:.92rem;font-weight:600}
+.entryDiff>*+*{margin-right:6px}
+.entryDiff small{color:var(--muted);font-size:.75rem;font-weight:400}
+.entryFoot{margin-top:15px;border-top:1px solid var(--sep);padding-top:12px}
+.entryFoot strong{color:var(--tink);font-weight:600}
+.fxNow{margin:12px 6px 0}
+.fxNow b{color:var(--ink2)}
+.historyRow{display:grid;grid-template-columns:38px auto minmax(0,1fr) 9px;gap:10px;align-items:center;min-height:74px;padding:13px 14px}
+.historyRow+.historyRow:before{content:'';position:absolute;top:0;right:62px;left:0;height:1px;background:var(--sep);transform:scaleY(.5)}
+.historyRow svg{width:9px;fill:none;stroke:var(--chev);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dayTile{font:600 1rem var(--num);border-radius:12px;color:var(--tink);background:var(--pill);display:grid;place-items:center;height:38px}
+.entryDate{font-size:.88rem;font-weight:500}
+.entryDate small{display:block;color:var(--muted);font-size:.74rem;font-weight:400;margin-top:5px}
+.entryValue{text-align:left;min-width:0}
+.entryValue b{font-size:1rem}
+.entryValue .entryDiff{justify-content:flex-start;direction:ltr;font-size:.76rem;margin-top:4px}
+.entryValue .changePct{font-size:.71rem;padding:2px 5px;margin:0 0 0 5px;border-radius:6px}
+.entryValue .n{white-space:normal;overflow-wrap:anywhere}
+button.historyRow:active,button.latestEntry:active{background:var(--rowpress)}
+@media(prefers-reduced-motion:no-preference){
+ button.historyRow,button.latestEntry{transition:transform .16s var(--ease),background-color .16s}
+ button.historyRow:active,button.latestEntry:active{transform:scale(.985)}
+}
+@media(max-width:374px){
+ .historyRow{grid-template-columns:auto minmax(0,1fr) 8px;padding:12px;gap:8px}
+ .dayTile{display:none}.historyRow+.historyRow:before{right:12px}
+ .entryValue b{font-size:.94rem}
+}
 </style>
 </head>
 <body>
@@ -864,7 +903,7 @@ function lineChart(pts,color,o={}){
     :L0+i*(R0-L0)/(pts.length-1);
   const y=v=>T+(max-v)*(H-T-B)/(max-min);
   let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'גרף')}">`;
-  for(const t of ticks){s+=`<line class="g" x1="${AX}" x2="${W-PR}" y1="${y(t)}" y2="${y(t)}" stroke-width="1"/><text x="${AX-7}" y="${y(t)+3.5}" text-anchor="end">${o.maskAmounts?'•••':tf(t)}</text>`}
+  for(const t of ticks){s+=`<line class="g" x1="${AX}" x2="${W-PR}" y1="${y(t)}" y2="${y(t)}" stroke-width="1"/><text class="amountTick" x="${AX-7}" y="${y(t)+3.5}" text-anchor="end">${o.maskAmounts?'•••':tf(t)}</text>`}
   /* dates are now placed by where the point actually sits, so they are kept apart by pixels
      rather than by every n-th point; the last one is always labelled */
   const MINLBL=52,lab=[];
@@ -1215,6 +1254,7 @@ function drawOverview(root,points){
     }
   };
   svg.onblur=()=>show(-1);
+  root.querySelector('.eye').addEventListener('click',()=>show(-1));
   root.querySelectorAll('[data-range]').forEach(b=>b.onfocus=()=>show(-1));
 }
 const eyeIcon=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.4"/></svg>`;
@@ -1258,8 +1298,37 @@ function viewHome(){
     overviewRange=b.dataset.range;pageCache={};viewHome();
     root.querySelector('[data-range="'+overviewRange+'"]').focus({preventScroll:true});
   });
-  root.querySelector('.eye').onclick=()=>{
-    concealOverview=!concealOverview;pageCache={};render();view.querySelector('.eye').focus({preventScroll:true});
+  // Keep the current graph, rows, listeners, focus and scroll position intact.
+  const eye=root.querySelector('.eye');
+  eye.onclick=()=>{
+    concealOverview=!concealOverview;
+    pageCache={};
+    eye.innerHTML=concealOverview?PMARK:eyeIcon;
+    eye.setAttribute('aria-label',concealOverview?'הצגת סכומים בסקירה':'הסתרת סכומים בסקירה');
+    const replaceMoney=(node,v)=>{
+      node.classList.remove('roll');
+      node.removeAttribute('data-roll');
+      node.removeAttribute('data-rv');
+      node.textContent=overviewAmount(v);
+    };
+    const updateDelta=(node,d)=>{
+      node.textContent=overviewDelta(d);
+      if(node.hasAttribute('aria-label'))node.setAttribute('aria-label','שינוי בתקופה הנבחרת '+overviewDelta(d));
+    };
+    const chart=root.querySelector('#ch-total svg.chart');
+    const point=selected[selected.length-1];
+    replaceMoney(root.querySelector('.total'),point.v);
+    const delta=root.querySelector('.changeLine b');
+    if(delta)updateDelta(delta,point.v-selected[0].v);
+    root.querySelectorAll('.walletRow').forEach(row=>{
+      const id=row.dataset.acc;
+      replaceMoney(row.querySelector('.val>b'),last.acc[id]);
+      if(base)updateDelta(row.querySelector('.val>span'),last.acc[id]-base.acc[id]);
+    });
+    const ticks=niceTicks(Math.min(...selected.map(p=>p.v)),Math.max(...selected.map(p=>p.v))).ticks;
+    const format=tickFmt(ticks);
+    chart.querySelectorAll('.amountTick').forEach((node,i)=>node.textContent=concealOverview?'•••':format(ticks[i]));
+    setTop(overviewAmount(point.v),true);
   };
   setTop(overviewAmount(last.total),true);
 }
@@ -1349,22 +1418,48 @@ function openAccount(id,from){
     zoomable($('#ch-t'+i),{title:a.short+' · '+f[1],draw:(W,H)=>lineChart(zp,acol(a.color),{w:W,h:H,label:f[1]}),wire:b=>wireChart(b,zp,zf)})});
 }
 
+const monthNames=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 function viewUpdates(){
-  const U=sorted();let h=`<div class="pagehead"><h1>עדכונים</h1><p>${U.length?U.length+' עדכונים במעקב':'כל עדכון הוא תמונת מצב של היתרות ביום מסוים'}</p></div>`;
-  if(!U.length){view.innerHTML=h+emptyState();setTop('עדכונים');return}
-  const C=U.map(calc);
-
-  h+=`<section><div class="panel">`;
-  const EL=PRIV()?'div':'button';
-  for(let i=U.length-1;i>=0;i--){const d=i?C[i].total-C[i-1].total:0;
-    h+=`<${EL} class="row${PRIV()?' dotted':''}"${PRIV()?'':` data-edit="${U[i].date}"`}><span class="spine" style="background:${i?(d>0.5?'var(--up)':d<-0.5?'var(--down)':'var(--line)'):'var(--line)'}"></span><span><span class="nm n">${dlong(U[i].date)}</span><div class="sub">שער דולר <span class="n">${U[i].rate?U[i].rate.toFixed(3):'—'}</span></div></span>
-    <span class="val"><b>${ils(C[i].total)}</b>${i?`<span class="n ${cls(d)}">${arrow(d)} ${magIls(d)}${C[i-1].total?' ('+pct(d/C[i-1].total,2)+')':''}</span>`:'<span class="flat">עדכון ראשון</span>'}</span>${PRIV()?'':'<svg class="chev" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5l-6 6 6 6"/></svg>'}</${EL}>`}
-  const span=Math.round((new Date(U[U.length-1].date)-new Date(U[0].date))/864e5);
-  h+=`</div></section><section><h2>נתוני מפתח</h2><div class="panel facts">
-  <div><small>מספר עדכונים</small><b>${U.length}</b></div><div><small>תקופת המעקב</small><b>${span} ימים</b></div>
-  <div><small>שער דולר נוכחי</small><b id="liverate" class="flat">—</b></div></div></section>`;
-  view.innerHTML=h;
+  const U=sorted(),n=U.length;
+  const count=n===1?'עדכון אחד':n+' עדכונים';
+  const span=n?Math.round((Date.parse(U[n-1].date)-Date.parse(U[0].date))/864e5):0;
+  let h=`<div class="pagehead"><h1>עדכונים</h1><p>${n?count+(span>0?' · '+(span===1?'יום מעקב אחד':span+' ימי מעקב'):''):'כל עדכון הוא תמונת מצב של היתרות ביום מסוים'}</p></div>`;
   setTop('עדכונים');
+  if(!n){view.innerHTML=h+emptyState();return}
+  const C=U.map(calc),tag=PRIV()?'div':'button';
+  const edit=i=>PRIV()?'':` type="button" data-edit="${U[i].date}"`;
+  const rate=u=>u.rate?u.rate.toFixed(3):'—';
+  const change=i=>{
+    if(!i)return '<span class="flat">עדכון ראשון</span>';
+    const before=C[i-1].total,d=C[i].total-before;
+    return `<span class="n ${cls(d)}">${signedBy(d,ils)}</span>${before?`<span class="n changePct ${cls(d)}">${pct(d/before,2)}</span>`:''}`;
+  };
+  const last=n-1;
+  h+=`<div class="history">
+    <${tag} class="latestEntry"${edit(last)}>
+      <span class="entryHead"><span>עדכון אחרון</span><bdi class="n">${dlong(U[last].date)}</bdi></span>
+      <span class="entrySum n">${ils(C[last].total)}</span>
+      <span class="entryDiff">${change(last)}${last?'<small>מהעדכון הקודם</small>':''}</span>
+      <span class="entryFoot"><span>שער דולר בעדכון <bdi class="n">${rate(U[last])}</bdi></span>${PRIV()?'':'<strong>עריכה ‹</strong>'}</span>
+    </${tag}>
+    <div class="fxNow"><span>שער דולר נוכחי</span><b class="n" id="liverate">—</b></div>`;
+  let month='';
+  for(let i=last-1;i>=0;i--){
+    const u=U[i],key=u.date.slice(0,7),[y,m,d]=u.date.split('-');
+    if(month!==key){
+      if(month)h+='</div></section>';
+      month=key;
+      h+=`<section><h2>${monthNames[+m-1]||m} ${y}</h2><div class="panel">`;
+    }
+    h+=`<${tag} class="historyRow"${edit(i)}>
+      <span class="dayTile" aria-hidden="true">${["א׳","ב׳","ג׳","ד׳","ה׳","ו׳","ש׳"][new Date(u.date).getUTCDay()]||+d}</span>
+      <span class="entryDate"><bdi class="n">${dlong(u.date)}</bdi><small>דולר <bdi class="n">${rate(u)}</bdi></small></span>
+      <span class="entryValue"><b class="n">${ils(C[i].total)}</b><span class="entryDiff">${change(i)}</span></span>
+      ${PRIV()?'':'<svg aria-hidden="true" viewBox="0 0 10 16"><path d="M8 2 2 8l6 6"/></svg>'}
+    </${tag}>`;
+  }
+  if(month)h+='</div></section>';
+  view.innerHTML=h+'</div>';
   showLiveRate('#liverate');
 }
 
@@ -3409,7 +3504,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{
   for(const k in colCache)delete colCache[k];
   if(cryptoKey||!readRaw()||!readRaw().enc)render();
 });
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 </script>
 </body>
 </html>
