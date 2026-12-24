@@ -864,7 +864,7 @@ function lineChart(pts,color,o={}){
     :L0+i*(R0-L0)/(pts.length-1);
   const y=v=>T+(max-v)*(H-T-B)/(max-min);
   let s=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label||'גרף')}">`;
-  for(const t of ticks){s+=`<line class="g" x1="${AX}" x2="${W-PR}" y1="${y(t)}" y2="${y(t)}" stroke-width="1"/><text x="${AX-7}" y="${y(t)+3.5}" text-anchor="end">${tf(t)}</text>`}
+  for(const t of ticks){s+=`<line class="g" x1="${AX}" x2="${W-PR}" y1="${y(t)}" y2="${y(t)}" stroke-width="1"/><text x="${AX-7}" y="${y(t)+3.5}" text-anchor="end">${o.maskAmounts?'•••':tf(t)}</text>`}
   /* dates are now placed by where the point actually sits, so they are kept apart by pixels
      rather than by every n-th point; the last one is always labelled */
   const MINLBL=52,lab=[];
@@ -1121,7 +1121,7 @@ function buildPage(t){
 function render(){
   const dock=$('#tabbar'),plus=dock.querySelector('.plus');
   dock.style.setProperty('--shift',(-100*TABS.indexOf(tab))+'%');
-  plus.hidden=PRIV()||(tab==='home'&&concealOverview&&S.updates.length>0);
+  plus.hidden=PRIV();
   plus.dataset.act=ACCOUNTS.length?'new':'accnew';
   plus.setAttribute('aria-label',ACCOUNTS.length?'עדכון חדש':'הוספת חשבון');
   dock.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
@@ -1159,10 +1159,15 @@ function overviewPoints(points,range){
   const start=new Date(Date.UTC(y,m,day)).toISOString().slice(0,10);
   return points.filter(p=>p.d>=start);
 }
+const overviewAmount=v=>concealOverview?'••••••':ils(v);
+const overviewDelta=v=>concealOverview?'••••':signedBy(v,ils);
+function overviewRoll(id,v){
+  return concealOverview?'':`data-roll="${esc(id)}" data-rv="${v}"`;
+}
 function overviewChange(first,p){
   if(first===p)return '<span class="flat">נקודת התחלה</span>';
   const d=p.v-first.v;
-  return `<b class="n ${cls(d)}">${signedBy(d,ils)}</b>${first.v>0?`<span class="changePct n ${cls(d)}">${pct(d/first.v,2)}</span>`:''}<small>מ־<bdi dir="ltr">${dlong(first.d)}</bdi></small>`;
+  return `<b class="n ${cls(d)}">${overviewDelta(d)}</b>${first.v>0?`<span class="changePct n ${cls(d)}">${pct(d/first.v,2)}</span>`:''}<small>מ־<bdi dir="ltr">${dlong(first.d)}</bdi></small>`;
 }
 function drawOverview(root,points){
   const box=root.querySelector('#ch-total'),change=root.querySelector('.changeLine');
@@ -1172,10 +1177,10 @@ function drawOverview(root,points){
   root.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.range===overviewRange)));
   change.innerHTML=period.length>1?overviewChange(first,last):'<small>עדכון יחיד בטווח הזה</small>';
   const label='הון כולל מ־'+dlong(first.d)+' עד '+dlong(last.d);
-  box.innerHTML=lineChart(period,color,{area:true,max:period.length,label,h:158})+
+  box.innerHTML=lineChart(period,color,{area:true,max:period.length,label,h:158,maskAmounts:concealOverview})+
     `<div class="graphFoot">${period.length>1?'גררו על הגרף לצפייה ביתרה':'הוסיפו עדכון נוסף כדי לראות מגמה'}</div>`;
   if(offscreen)return;
-  zoomable(box,{title:'כל החשבונות',draw:(w,h)=>lineChart(period,color,{w,h,label}),wire:b=>wireChart(b,period,ils)});
+  zoomable(box,{title:'כל החשבונות',draw:(w,h)=>lineChart(period,color,{w,h,label,maskAmounts:concealOverview}),wire:b=>wireChart(b,period,overviewAmount)});
   if(period.length===1)return;
   const svg=box.querySelector('svg'),xs=svg.querySelector('.hit').dataset.xs.split(',').map(Number);
   const cross=svg.querySelector('.cross'),dot=svg.querySelector('.probe'),ys=dot.dataset.ys.split(',').map(Number);
@@ -1184,10 +1189,10 @@ function drawOverview(root,points){
     if(i===active)return;
     active=i;
     const p=i<0?last:period[i];
-    total.classList.remove('roll');total.textContent=ils(p.v);
+    total.classList.remove('roll');total.textContent=overviewAmount(p.v);
     total.style.setProperty('--fit',Math.min(11.4,126/total.textContent.length)+'vw');
     dt.textContent=dlong(p.d);change.innerHTML=overviewChange(first,p);
-    setTop(ils(p.v),true);
+    setTop(overviewAmount(p.v),true);
     cross.setAttribute('visibility',i<0?'hidden':'visible');
     dot.setAttribute('visibility',i<0?'hidden':'visible');
     if(i<0)return;
@@ -1223,44 +1228,40 @@ function viewHome(){
   const sample=sampleEven(selected.map((p,i)=>({d:p.d,i:start+i})),40);
   let h=`<div class="hero"><div class="heroHead"><div><h1>הון כולל${PRIV()?' · מצב פרטי':''}</h1><div class="asof n">${dlong(U[n-1].date)}</div></div>
     <button class="eye" aria-label="${concealOverview?'הצגת סכומים בסקירה':'הסתרת סכומים בסקירה'}">${concealOverview?PMARK:eyeIcon}</button></div>`;
-  if(concealOverview){
-    h+='<div class="total">••••••</div><p class="flat">הסכומים מוסתרים במסך הסקירה</p></div>';
-  }else{
-    h+=`<div class="total" style="--fit:${Math.min(11.4,126/ils(last.total).length)}vw" data-roll="total" data-rv="${last.total}">${ils(last.total)}</div>
-    <div class="changeLine" aria-live="polite"></div>
-    <div id="ch-total"></div><div class="ranges" role="group" aria-label="תקופת השינוי">
-    ${PERIODS.map(([key,name])=>`<button data-range="${key}" aria-label="${key==='3'?'שלושה חודשים':key==='prev'?'מהעדכון הקודם':name}">${name}</button>`).join('')}</div></div>`;
-    h+=`<section class="wallet"><h2>החשבונות שלי</h2><div class="panel">`;
-    for(const a of visAcc()){
-      const v=last.acc[a.id],d=base?v-base.acc[a.id]:0,c=acol(a.color);
-      const trend=spark(sample.map(p=>C[p.i].acc[a.id]),c);
-      h+=`<button class="row walletRow" data-acc="${esc(a.id)}" style="--brand:${c}">
-      <span class="walletIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg></span>
-      <span><span class="nm">${esc(a.name)}</span><span class="sub"><bdi class="n">${share(v,last.total)}%</bdi> מההון</span></span>
-      <span class="trend">${trend}</span><span class="val"><b data-roll="acc:${esc(a.id)}" data-rv="${v}">${ils(v)}</b>
-      ${base?`<span class="n ${cls(d)}" aria-label="שינוי בתקופה הנבחרת ${signedBy(d,ils)}">${signedBy(d,ils)}</span>`:''}</span></button>`;
-    }
-    const positive=visAcc().filter(a=>last.acc[a.id]>0);
-    if(positive.length)h+=`<div class="pad"><div class="stack" role="img" aria-label="חלוקת היתרות החיוביות">${positive.map(a=>`<i style="flex:${last.acc[a.id]} 0 0;background:${acol(a.color)}" title="${esc(a.name)}"></i>`).join('')}</div></div>`;
-    h+='</div>';
-    if(visAcc().some(a=>portsOf(a.id).some(p=>p.hold)))h+='<button class="btn ghost spreadLink" data-act="spread">פיזור וחשיפה</button>';
-    h+='</section>';
-    const m=meta(),days=m.lastBackup?Math.floor((Date.now()-m.lastBackup)/864e5):null;
-    if(!PRIV()&&(days===null||days>30))h+=`<div class="note"><span>${days===null?'עוד לא נשמר גיבוי.':'עברו '+days+' ימים מהגיבוי האחרון.'} הנתונים קיימים רק במכשיר הזה.</span><button data-act="backup">גיבוי עכשיו</button></div>`;
+  h+=`<div class="total" style="--fit:${Math.min(11.4,126/ils(last.total).length)}vw" ${overviewRoll("total",last.total)}>${overviewAmount(last.total)}</div>
+  <div class="changeLine" aria-live="polite"></div>
+  <div id="ch-total"></div><div class="ranges" role="group" aria-label="תקופת השינוי">
+  ${PERIODS.map(([key,name])=>`<button data-range="${key}" aria-label="${key==='3'?'שלושה חודשים':key==='prev'?'מהעדכון הקודם':name}">${name}</button>`).join('')}</div></div>`;
+  h+=`<section class="wallet"><h2>החשבונות שלי</h2><div class="panel">`;
+  for(const a of visAcc()){
+    const v=last.acc[a.id],d=base?v-base.acc[a.id]:0,c=acol(a.color);
+    const trend=spark(sample.map(p=>C[p.i].acc[a.id]),c);
+    h+=`<button class="row walletRow" data-acc="${esc(a.id)}" style="--brand:${c}">
+    <span class="walletIcon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg></span>
+    <span><span class="nm">${esc(a.name)}</span><span class="sub"><bdi class="n">${share(v,last.total)}%</bdi> מההון</span></span>
+    <span class="trend">${trend}</span><span class="val"><b ${overviewRoll("acc:"+a.id,v)}>${overviewAmount(v)}</b>
+    ${base?`<span class="n ${cls(d)}" aria-label="שינוי בתקופה הנבחרת ${overviewDelta(d)}">${overviewDelta(d)}</span>`:''}</span></button>`;
   }
+  const positive=visAcc().filter(a=>last.acc[a.id]>0);
+  const positiveTotal=positive.reduce((sum,a)=>sum+last.acc[a.id],0);
+  if(positive.length)h+=`<div class="pad"><div class="stack" role="img" aria-label="חלוקת היתרות החיוביות">${positive.map(a=>`<i style="flex:${100*last.acc[a.id]/positiveTotal} 0 0;background:${acol(a.color)}" title="${esc(a.name)}"></i>`).join('')}</div></div>`;
+  h+='</div>';
+  if(visAcc().some(a=>portsOf(a.id).some(p=>p.hold)))h+='<button class="btn ghost spreadLink" data-act="spread">פיזור וחשיפה</button>';
+  h+='</section>';
+  const m=meta(),days=m.lastBackup?Math.floor((Date.now()-m.lastBackup)/864e5):null;
+  if(!PRIV()&&(days===null||days>30))h+=`<div class="note"><span>${days===null?'עוד לא נשמר גיבוי.':'עברו '+days+' ימים מהגיבוי האחרון.'} הנתונים קיימים רק במכשיר הזה.</span><button data-act="backup">גיבוי עכשיו</button></div>`;
   root.innerHTML=h;
-  if(!concealOverview){
-    paintRolls();drawOverview(root,points);
-    root.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
-      if(overviewRange===b.dataset.range)return;
-      overviewRange=b.dataset.range;pageCache={};viewHome();
-      root.querySelector('[data-range="'+overviewRange+'"]').focus({preventScroll:true});
-    });
-  }
+  if(!concealOverview)paintRolls();
+  drawOverview(root,points);
+  root.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
+    if(overviewRange===b.dataset.range)return;
+    overviewRange=b.dataset.range;pageCache={};viewHome();
+    root.querySelector('[data-range="'+overviewRange+'"]').focus({preventScroll:true});
+  });
   root.querySelector('.eye').onclick=()=>{
     concealOverview=!concealOverview;pageCache={};render();view.querySelector('.eye').focus({preventScroll:true});
   };
-  setTop(concealOverview?'הון כולל':ils(last.total),!concealOverview);
+  setTop(overviewAmount(last.total),true);
 }
 
 /* a heading that folds the block under it away. the panel carries the id the heading names,
