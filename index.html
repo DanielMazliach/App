@@ -1275,7 +1275,10 @@ const accountMarks=[
 ];
 function accountBrand(a){
   const label=[a.name,a.short].join(' ').replace(/[_\u200e\u200f]/g,' ');
-  return accountMarks.find(b=>b.match.test(label));
+  const brand=accountMarks.find(b=>b.match.test(label));
+  if(brand)return brand;
+  const name=String(a.name||'').replace(/[\u200e\u200f]/g,'').trim();
+  if(/^(?:השקעות|יומיומי|יום[\s־-]*יומי)$/.test(name))return accountMarks.find(b=>b.name==='mizrahi');
 }
 function accountIcon(a,expanded=false){
   const brand=accountBrand(a);
