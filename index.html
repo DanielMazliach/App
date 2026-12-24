@@ -45,7 +45,8 @@
     --ctext:#98989F; --tabink:#98989F; --rowpress:#2C2C2E;
   }
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* Disable double-tap zoom without delaying taps or blocking pinch zoom. */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 html,body{margin:0;height:100%;background:var(--bg)}
 /* -apple-system-body carries the reader's Dynamic Type size, so the root grows with it and
    every size below, written in rem, grows with it too. 17px is the default. */
