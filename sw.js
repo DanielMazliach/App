@@ -1,10 +1,36 @@
-// Offline cache for the app shell only. No user data ever passes through here.
-const V = 'ft-shell-v1';
-const SHELL = ['./', 'index.html', 'icon-180.png', 'icon-512.png', 'manifest.webmanifest'];
-self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
-self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;   // exchange-rate calls go straight to the network
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(V).then(c => c.put(e.request, copy)).catch(() => {}); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
+// Store only this app's static files. Balances and settings live outside this cache.
+const CACHE='ft-shell-v2';
+const root=new URL('./',self.location.href);
+const page=new URL('index.html',root).href;
+const assets=['icon-180.png','icon-512.png','manifest.webmanifest'].map(name=>new URL(name,root).href);
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll([page,...assets].map(url=>new Request(url,{cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await self.clients.claim();
+  await caches.delete('ft-shell-v1');
+})()));
+self.addEventListener('fetch',event=>{
+  const req=event.request,url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==root.origin)return;
+  url.search='';url.hash='';
+  const isPage=url.href===root.href||url.href===page;
+  if(!isPage&&!assets.includes(url.href))return;
+  const key=isPage?page:url.href;
+  // Always ask for fresh HTML, including when opened from the home screen.
+  const network=fetch(req,isPage?{cache:'no-store'}:{}).catch(()=>null);
+  event.waitUntil(network.then(async response=>{
+    if(response&&response.ok&&!response.redirected){
+      const copy=response.clone();
+      const cache=await caches.open(CACHE);
+      await cache.put(key,copy);
+    }
+  }).catch(()=>{}));
+  event.respondWith(network.then(async response=>{
+    if(response&&response.ok)return response;
+    const cache=await caches.open(CACHE);
+    return (await cache.match(key))||response||Response.error();
+  }));
 });
