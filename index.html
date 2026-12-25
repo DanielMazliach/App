@@ -828,6 +828,16 @@ body.layerAnim .sheet header{background:var(--bg)}body.layerAnim .sheet footer{b
 body.layerAnim #tabbar>div,body.layerAnim #tabbar>.plus,body.layerAnim .eye{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--surface)}
 /* a page that covers the screen hides the dock under it, so nothing is blurred behind it while it scrolls */
 body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
+
+/* the cover that reveals a chart from left to right; it takes the colour of what the chart sits on */
+.cw{position:relative;overflow:hidden}
+.curtain{position:absolute;background:var(--surface);transform-origin:100% 50%;pointer-events:none;
+  animation:curtain .9s .1s cubic-bezier(.32,.72,0,1) forwards}
+.hero .curtain{background:var(--bg)}
+#ch-total .curtain{animation-duration:.5s;animation-delay:0s}
+.sheet .curtain{animation-delay:.4s}
+@keyframes curtain{to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.curtain{display:none}}
 </style>
 </head>
 <body>
@@ -1168,14 +1178,21 @@ function lineChart(pts,color,o={}){
     s+=`<defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".22"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
       <polygon points="${x(0)},${H-B} ${path} ${x(pts.length-1)},${H-B}" fill="url(#${id})"/>`;
   }
-  if(pts.length>1)s+=`<polyline ${anim?'class="draw" pathLength="1"':''} fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p,i)=>x(i)+','+y(p.v)).join(' ')}"/>`;
+  /* the line is revealed by a cover that slides off it, not by redrawing the stroke each frame:
+     a moving cover is a picture the compositor slides, while a stroke that grows is a repaint of
+     the whole chart on every frame, which a phone cannot keep up with */
+  if(pts.length>1)s+=`<polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p,i)=>x(i)+','+y(p.v)).join(' ')}"/>`;
   const r=o.area&&pts.length>1?0:pts.length>30?0:pts.length>16?3:4.5;
   if(o.area&&pts.length>1){
     s+=`<circle cx="${x(pts.length-1)}" cy="${y(vs[vs.length-1])}" r="4" stroke-width="1.5" fill="${color}"/>
     <circle class="probe" data-ys="${vs.map(v=>y(v).toFixed(2)).join(',')}" visibility="hidden" fill="${color}" r="5" stroke-width="2"/>`;
   }
-  if(r)pts.forEach((p,i)=>{s+=`<circle ${anim?`class="pop" style="animation-delay:${(.25+.75*i/Math.max(pts.length-1,1)).toFixed(2)}s"`:''} cx="${x(i)}" cy="${y(p.v)}" r="${r}" fill="${color}" stroke-width="2"/>`});
+  if(r)pts.forEach((p,i)=>{s+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="${r}" fill="${color}" stroke-width="2"/>`});
   s+=`<rect class="hit" x="0" y="0" width="${W}" height="${H}" fill="transparent" data-xs="${pts.map((p,i)=>x(i).toFixed(1)).join(',')}"/></svg>`;
+  if(anim&&pts.length>1&&!calm()){
+    const pc=v=>(v*100).toFixed(2)+'%';
+    s=`<div class="cw">${s}<i class="curtain" aria-hidden="true" style="left:${pc((AX+2)/W)};right:0;top:0;bottom:${pc((B-2)/H)}"></i></div>`;
+  }
   return s;
 }
 /* Several series on one pair of axes only works when they share a unit. Money does not: an
@@ -1430,7 +1447,9 @@ function render(){
   pageCache={};                       /* the data may have changed, so the spares are stale */
   (window.requestIdleCallback||(f=>setTimeout(f,120)))(warmPages);
   /* the tabs sit in a fixed order, so the page arrives from the side it lives on */
-  if(dir&&!calm()&&!tabSwipe.busy){
+  /* a tap on a tab shows its page at once, as iOS does: sliding in a whole long page meant
+     drawing all of it into a picture first, which is what made the switch feel slow */
+  if(false&&dir&&!calm()&&!tabSwipe.busy){
     const a=view.animate([{transform:`translateX(${-dir*30}px)`,opacity:0},{transform:'none',opacity:1}],
       {duration:300,easing:'cubic-bezier(.32,.72,0,1)'});
     view.style.willChange='transform,opacity';moving(true);
