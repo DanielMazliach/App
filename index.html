@@ -36,7 +36,7 @@
   :root{
     --bg:#000000; --surface:#1C1C1E; --ink:#FFFFFF; --ink2:#D1D1D6; --muted:#98989F;
     --sep:#54545899; --line:#38383A; --fill:#7676803D;
-    --up:#30D158; --down:#FF453A; --tint:#0A84FF; --focus:#0A84FF;
+    --up:#3DBE6C; --down:#F2564D; --tint:#0A84FF; --focus:#0A84FF;
     --tink:#0A84FF; --btn:#0A6BD4;
     --up2:#2B9E4E; --chev:#48484A; --knob:#FFFFFF; --onTint:#FFFFFF; --bar:#1C1C1ED9; --barsheet:#1C1C1ECC; --grab:#48484A;
     --press:#0A84FF2E; --errbg:#3A1216; --errink:#FF6A6A; --toast:#48484AF2; --ontoast:#FFFFFF;
@@ -734,6 +734,88 @@ button.row.brandRow{grid-template-columns:30px minmax(0,1fr) auto 8px;gap:10px;m
  .moneyGroup .fld.amountField{grid-template-columns:1fr;gap:2px}
  .moneyGroup .amountField input{background:var(--fill);padding-left:8px}
 }
+
+/* the total is a button: a tap reads the overview in dollars */
+.hero button.total{display:block;width:100%;background:none;border:0;padding:0;color:inherit;font-family:var(--num);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hero button.total:disabled{cursor:default;opacity:1}
+.hero button.total:focus-visible{outline:2px solid var(--tint);outline-offset:4px;border-radius:12px}
+
+/* ---------- insights cards ---------- */
+.insights{margin:0 16px 8px}
+.insGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ins{background:var(--surface);border-radius:20px;padding:14px 14px 15px;box-shadow:inset 0 0 0 1px var(--edge,rgba(30,45,60,.055)),0 2px 9px rgba(20,30,55,.035);min-width:0;--k:var(--tint)}
+.ins.wide{grid-column:1/-1}
+.insHead{display:flex;align-items:center;gap:6px;color:var(--k);font-size:.82rem;font-weight:700}
+.insHead svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.insVal{font-family:var(--num);font-size:min(1.45rem,6.3vw);font-weight:700;letter-spacing:-.02em;margin-top:12px;line-height:1.15;direction:ltr;text-align:right;overflow-wrap:anywhere}
+.insSub{margin-top:5px;font-size:.78rem;color:var(--muted);line-height:1.35}
+.insSub b{font-weight:600}
+.ins.peak{--k:#E0A100}.ins.dd{--k:#E5484D}.ins.month{--k:#0A84FF}.ins.year{--k:#5E5CE6}.ins.star{--k:#FF9F0A}.ins.grid{--k:#30B07A}.ins.pie{--k:#BF5AF2}
+@media (prefers-color-scheme:dark){.ins.peak{--k:#FFD60A}}
+.insName{display:flex;align-items:center;gap:10px;direction:rtl;text-align:start;font-family:inherit}
+.insName .walletIcon{width:34px;height:34px;flex:none}
+.heat{margin-top:12px;display:grid;gap:6px}
+.heatRow{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:6px}
+.heatY{font-size:.72rem;color:var(--muted);font-weight:600}
+.heatCells{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;direction:rtl}
+.hc{aspect-ratio:1/1.25;border-radius:7px;background:var(--fill,#7676801f);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;overflow:hidden}
+.hc i{font-style:normal;font-size:.5rem;color:var(--muted);line-height:1}
+.hc b{font-size:.5rem;font-weight:700;line-height:1;direction:ltr}
+.hc.pos{background:color-mix(in srgb,var(--up) calc(var(--a)*100%),var(--surface))}
+.hc.neg{background:color-mix(in srgb,var(--down) calc(var(--a)*100%),var(--surface))}
+.hc.pos i,.hc.neg i,.hc.pos b,.hc.neg b{color:#fff}
+.hc.zero{background:#7676802e}
+.instBar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;margin:14px 0 8px}
+.instRow{display:grid;grid-template-columns:30px 1fr auto auto;align-items:center;gap:10px;padding:7px 0}
+.instRow+.instRow{border-top:.5px solid var(--line)}
+.instRow .walletIcon{width:30px;height:30px}
+.instNm{font-weight:600;font-size:.94rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.instPc{font-weight:700;font-size:.9rem}
+.instV{color:var(--muted);font-size:.82rem;min-width:84px;text-align:left}
+h2.cmpHead{margin:26px 20px 10px;font-size:1.13rem}
+@media (prefers-reduced-motion:no-preference){.ins{animation:insIn .45s cubic-bezier(.32,.72,0,1) backwards}.ins:nth-child(2){animation-delay:.03s}.ins:nth-child(3){animation-delay:.06s}.ins:nth-child(4){animation-delay:.09s}.ins:nth-child(5){animation-delay:.12s}.ins:nth-child(6){animation-delay:.15s}.ins:nth-child(7){animation-delay:.18s}
+  @keyframes insIn{from{opacity:0;transform:translateY(10px)}}}
+
+/* ---------- updates: a timeline ---------- */
+.monthHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.monthSum{font-size:.8rem;font-weight:600;direction:ltr}
+.panel.timeline{overflow:hidden}
+.swipeRow{position:relative;overflow:hidden}
+.swipeRow+.swipeRow .historyRow:before{content:'';position:absolute;top:0;right:62px;left:0;height:1px;background:var(--sep);transform:scaleY(.5)}
+.swipeAct{position:absolute;inset:0 auto 0 0;width:152px;display:flex}
+.swipeAct button{flex:1;border:0;color:#fff;font:600 .9rem var(--txt);cursor:pointer}
+.sEdit{background:#8E8E93}.sDel{background:var(--down)}
+.swipeRow .historyRow{z-index:1;will-change:transform}
+.historyRow{grid-template-columns:24px minmax(0,1fr) auto 9px}
+.tl{position:relative;align-self:stretch;display:grid;place-items:center;margin:-13px 0}
+.tl:before{content:'';position:absolute;top:0;bottom:0;width:2px;border-radius:1px;background:var(--line)}
+.swipeRow:first-child .tl:before{top:50%}
+.swipeRow:last-child .tl:before{bottom:50%}
+.swipeRow:only-child .tl:before{display:none}
+.tl i{position:relative;width:12px;height:12px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 3px var(--k,var(--chev)) inset;--k:var(--chev)}
+.tl.up i{--k:var(--up)}.tl.down i{--k:var(--down)}
+.isPeak .tl i{width:16px;height:16px;background:#F5B300;box-shadow:0 0 0 3px #F5B30040}
+.peakTag{display:inline-block;margin-inline-start:6px;white-space:nowrap;padding:2px 7px;border-radius:7px;background:#F5B30026;color:#A26F00;font-size:.68rem;font-weight:700;vertical-align:1px}
+@media (prefers-color-scheme:dark){.peakTag{color:#FFD60A;background:#FFD60A22}}
+.entryHead .peakTag{font-size:.7rem}
+@media(max-width:374px){.historyRow{grid-template-columns:20px minmax(0,1fr) auto 8px}.swipeRow+.swipeRow .historyRow:before{right:12px}}
+
+/* ---------- saved: a check in the middle ---------- */
+.hud{position:fixed;left:50%;top:42%;z-index:60;transform:translate(-50%,-50%);min-width:150px;padding:22px 22px 18px;border-radius:22px;background:var(--toast);color:var(--ontoast);
+  display:flex;flex-direction:column;align-items:center;gap:10px;font-weight:600;font-size:.95rem;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 10px 30px #0003;pointer-events:none}
+.hud svg{width:52px;height:52px;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hud circle{stroke:var(--up);stroke-width:3;stroke-dasharray:145;stroke-dashoffset:0}
+.hud path{stroke:var(--ontoast);stroke-width:4;stroke-dasharray:40;stroke-dashoffset:0}
+.hud.out{opacity:0;transition:opacity .3s}
+@media (prefers-reduced-motion:no-preference){
+  .hud{animation:hudIn .32s cubic-bezier(.32,.72,0,1)}
+  .hud circle{animation:hudDraw .5s .05s cubic-bezier(.32,.72,0,1) backwards;--o:145}
+  .hud path{animation:hudTick .34s .32s cubic-bezier(.32,.72,0,1) backwards}
+  @keyframes hudIn{from{opacity:0;transform:translate(-50%,-50%) scale(.85)}}
+  @keyframes hudDraw{from{stroke-dashoffset:145}}
+  @keyframes hudTick{from{stroke-dashoffset:40}}
+  .hud.out{transform:translate(-50%,-50%) scale(.94);transition:opacity .3s,transform .3s}
+}
 </style>
 </head>
 <body>
@@ -744,7 +826,7 @@ button.row.brandRow{grid-template-columns:30px minmax(0,1fr) auto 8px;gap:10px;m
 <nav class="tabbar" id="tabbar" hidden><div>
   <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M21 19H3"/></svg>סקירה</button>
   <button data-tab="updates"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>עדכונים</button>
-  <button data-tab="compare"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>השוואה</button>
+  <button data-tab="compare"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 4.9 4.9 1.9-4.9 1.9L12 17.1l-1.9-4.9-4.9-1.9 4.9-1.9zM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>תובנות</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>הגדרות</button>
 </div><button class="plus" data-act="new" aria-label="עדכון חדש"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button></nav>
 <div id="layer"></div>
@@ -1341,7 +1423,7 @@ function emptyState(){return ACCOUNTS.length?`<div class="empty"><h2>אין עד
 
 /* Overview ranges end at the last recorded balance, even for an older backup. */
 const PERIODS=[['prev','קודם'],['1','חודש'],['3','3 ח׳'],['12','שנה'],['all','הכול']];
-let overviewRange='all',concealOverview=false;
+let overviewRange='all',concealOverview=false,heroUsd=false;
 function overviewPoints(points,range){
   if(range==='prev')return points.slice(-2);
   if(range==='all'||points.length<2)return points;
@@ -1352,10 +1434,12 @@ function overviewPoints(points,range){
   const start=new Date(Date.UTC(y,m,day)).toISOString().slice(0,10);
   return points.filter(p=>p.d>=start);
 }
-const overviewAmount=v=>concealOverview?'••••••':ils(v);
-const overviewDelta=v=>concealOverview?'••••':signedBy(v,ils);
+/* the overview can read in dollars too: a tap on the total switches it, each update at its own rate */
+const heroFmt=()=>heroUsd?usd:ils;
+const overviewAmount=v=>concealOverview?'••••••':heroFmt()(v);
+const overviewDelta=v=>concealOverview?'••••':signedBy(v,heroFmt());
 function overviewRoll(id,v){
-  return concealOverview?'':`data-roll="${esc(id)}" data-rv="${v}"`;
+  return concealOverview||heroUsd?'':`data-roll="${esc(id)}" data-rv="${v}"`;
 }
 function overviewChange(first,p){
   if(first===p)return '<span class="flat">נקודת התחלה</span>';
@@ -1435,20 +1519,26 @@ function viewHome(){
   const U=sorted();
   if(!U.length){view.innerHTML=`<div class="pagehead"><h1>מעקב כספים</h1><p>הנתונים נשמרים במכשיר הזה בלבד</p></div>`+emptyState();setTop('מעקב כספים');return}
   const C=U.map(calc),n=U.length,last=C[n-1],root=view;
-  const points=U.map((u,i)=>({d:u.date,v:C[i].total}));
+  /* a rate for every update: its own, else the nearest one before it, else the first known */
+  const rates=[];let rk=0;for(let i=0;i<n;i++){if(U[i].rate>0)rk=U[i].rate;rates.push(rk)}
+  const firstRate=rates.find(r=>r>0)||0;for(let i=0;i<n;i++)if(!rates[i])rates[i]=firstRate;
+  if(!firstRate)heroUsd=false;
+  const cv=(v,i)=>heroUsd?v/rates[i]:v;
+  const points=U.map((u,i)=>({d:u.date,v:cv(C[i].total,i)}));
   const selected=overviewPoints(points,overviewRange);
   const start=n-selected.length,base=selected.length>1?C[start]:null;
   const sample=sampleEven(selected.map((p,i)=>({d:p.d,i:start+i})),40);
   let h=`<div class="hero"><div class="heroHead"><div><h1>הון כולל${PRIV()?' · מצב פרטי':''}</h1><div class="asof n">${dlong(U[n-1].date)}</div></div>
     <button class="eye" aria-label="${concealOverview?'הצגת סכומים בסקירה':'הסתרת סכומים בסקירה'}">${concealOverview?PMARK:eyeIcon}</button></div>`;
-  h+=`<div class="total" style="--fit:${Math.min(11.4,126/ils(last.total).length)}vw" ${overviewRoll("total",last.total)}>${overviewAmount(last.total)}</div>
+  const tot=points[n-1].v;
+  h+=`<button type="button" class="total" ${firstRate?'':'disabled'} aria-label="${heroUsd?'הצגה בשקלים':'הצגה בדולרים'}" style="--fit:${Math.min(11.4,126/overviewAmount(tot).length)}vw" ${overviewRoll("total",tot)}>${overviewAmount(tot)}</button>
   <div class="changeLine" aria-live="polite"></div>
   <div id="ch-total"></div><div class="ranges" role="group" aria-label="תקופת השינוי">
   ${PERIODS.map(([key,name])=>`<button data-range="${key}" aria-label="${key==='3'?'שלושה חודשים':key==='prev'?'מהעדכון הקודם':name}">${name}</button>`).join('')}</div></div>`;
   h+=`<section class="wallet"><h2>החשבונות שלי <small class="countPill">${visAcc().length}</small></h2><div class="panel">`;
   for(const a of visAcc()){
-    const v=last.acc[a.id],d=base?v-base.acc[a.id]:0,c=acol(a.color);
-    const trend=spark(sample.map(p=>C[p.i].acc[a.id]),c);
+    const v=cv(last.acc[a.id],n-1),d=base?v-cv(base.acc[a.id],start):0,c=acol(a.color);
+    const trend=spark(sample.map(p=>cv(C[p.i].acc[a.id],p.i)),c);
     h+=`<button class="row walletRow" data-acc="${esc(a.id)}" style="--brand:${c}">
     ${accountIcon(a)}
     <span><span class="nm">${esc(a.name)}</span><span class="sub"><bdi class="n">${share(v,last.total)}%</bdi> מההון</span></span>
@@ -1483,6 +1573,7 @@ function viewHome(){
       node.removeAttribute('data-roll');
       node.removeAttribute('data-rv');
       node.textContent=overviewAmount(v);
+      if(!calm())node.animate([{filter:'blur(7px)',opacity:.35},{filter:'blur(0)',opacity:1}],{duration:340,easing:'cubic-bezier(.32,.72,0,1)'});
     };
     const updateDelta=(node,d)=>{
       node.textContent=overviewDelta(d);
@@ -1495,15 +1586,20 @@ function viewHome(){
     if(delta)updateDelta(delta,point.v-selected[0].v);
     root.querySelectorAll('.walletRow').forEach(row=>{
       const id=row.dataset.acc;
-      replaceMoney(row.querySelector('.val>b'),last.acc[id]);
-      if(base)updateDelta(row.querySelector('.val>span'),last.acc[id]-base.acc[id]);
+      replaceMoney(row.querySelector('.val>b'),cv(last.acc[id],n-1));
+      if(base)updateDelta(row.querySelector('.val>span'),cv(last.acc[id],n-1)-cv(base.acc[id],start));
     });
     const ticks=niceTicks(Math.min(...selected.map(p=>p.v)),Math.max(...selected.map(p=>p.v))).ticks;
     const format=tickFmt(ticks);
     chart.querySelectorAll('.amountTick').forEach((node,i)=>node.textContent=concealOverview?'•••':format(ticks[i]));
     setTop(overviewAmount(point.v),true);
   };
-  setTop(overviewAmount(last.total),true);
+  const tb=root.querySelector('.total');
+  if(firstRate)tb.onclick=()=>{heroUsd=!heroUsd;pageCache={};
+    if(calm())return viewHome();
+    tb.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-8px) scale(.97)'}],{duration:140,easing:'ease-in'}).onfinish=()=>{viewHome();
+      const nt=view.querySelector('.total');if(nt)nt.animate([{opacity:0,transform:'translateY(8px) scale(.97)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.32,.72,0,1)'})}};
+  setTop(overviewAmount(tot),true);
 }
 
 /* a heading that folds the block under it away. the panel carries the id the heading names,
@@ -1600,6 +1696,14 @@ function viewUpdates(){
   setTop('עדכונים');
   if(!n){view.innerHTML=h+emptyState();return}
   const C=U.map(calc),tag=PRIV()?'div':'button';
+  /* an update that beat every one before it is a new high */
+  const tot=C.map(c=>c.total);let run=-Infinity;const peak=tot.map((v,i)=>{const p_=i>0&&v>run;run=Math.max(run,v);return p_});
+  const peakTag=i=>peak[i]?'<span class="peakTag">שיא חדש</span>':'';
+  /* each month's change: from the last update of the month before it to its own last update */
+  const endOf=new Map();U.forEach((u,i)=>endOf.set(u.date.slice(0,7),i));
+  const mKeys=[...endOf.keys()];
+  const monthSum=key=>{const j=mKeys.indexOf(key),i=endOf.get(key),pi=j>0?endOf.get(mKeys[j-1]):0;if(i===pi)return '';
+    const d=tot[i]-tot[pi];return `<span class="monthSum n ${cls(d)}">${signedBy(d,ils)}${tot[pi]?' · '+pct(d/tot[pi],1):''}</span>`};
   const edit=i=>PRIV()?'':` type="button" data-edit="${U[i].date}"`;
   const rate=u=>u.rate?u.rate.toFixed(3):'—';
   const change=i=>{
@@ -1610,7 +1714,7 @@ function viewUpdates(){
   const last=n-1;
   h+=`<div class="history">
     <${tag} class="latestEntry"${edit(last)}>
-      <span class="entryHead"><span>עדכון אחרון</span><bdi class="n">${dlong(U[last].date)}</bdi></span>
+      <span class="entryHead"><span>עדכון אחרון ${peakTag(last)}</span><bdi class="n">${dlong(U[last].date)}</bdi></span>
       <span class="entrySum n">${ils(C[last].total)}</span>
       <span class="entryDiff">${change(last)}${last?'<small>מהעדכון הקודם</small>':''}</span>
       <span class="entryFoot"><span>שער דולר בעדכון <bdi class="n">${rate(U[last])}</bdi></span>${PRIV()?'':'<strong>עריכה ‹</strong>'}</span>
@@ -1624,14 +1728,15 @@ function viewUpdates(){
     if(month!==key){
       if(month)h+='</div></section>';
       month=key;
-      h+=`<section id="history-${key}"><h2>${monthNames[+m-1]||m} ${y}</h2><div class="panel">`;
+      h+=`<section id="history-${key}"><h2 class="monthHead"><span>${monthNames[+m-1]||m} ${y}</span>${monthSum(key)}</h2><div class="panel timeline">`;
     }
-    h+=`<${tag} class="historyRow"${edit(i)}>
-      <span class="dayTile" aria-hidden="true">${["א׳","ב׳","ג׳","ד׳","ה׳","ו׳","ש׳"][new Date(u.date).getUTCDay()]||+d}</span>
-      <span class="entryDate"><bdi class="n">${dlong(u.date)}</bdi><small>דולר <bdi class="n">${rate(u)}</bdi></small></span>
+    const dd=i?tot[i]-tot[i-1]:0;
+    h+=`<div class="swipeRow${PRIV()?' still':''}" data-date="${u.date}">${PRIV()?'':`<div class="swipeAct"><button type="button" class="sEdit" data-sedit="${u.date}">עריכה</button><button type="button" class="sDel" data-sdel="${u.date}">מחיקה</button></div>`}<${tag} class="historyRow${peak[i]?' isPeak':''}"${edit(i)}>
+      <span class="tl ${!i?'flat':dd>0.5?'up':dd<-0.5?'down':'flat'}" aria-hidden="true"><i></i></span>
+      <span class="entryDate"><bdi class="n">${dlong(u.date)}</bdi><small>דולר <bdi class="n">${rate(u)}</bdi>${peakTag(i)}</small></span>
       <span class="entryValue"><b class="n">${ils(C[i].total)}</b><span class="entryDiff">${change(i)}</span></span>
       ${PRIV()?'':'<svg aria-hidden="true" viewBox="0 0 10 16"><path d="M8 2 2 8l6 6"/></svg>'}
-    </${tag}>`;
+    </${tag}></div>`;
   }
   if(month)h+='</div></section>';
   view.innerHTML=h+'</div>';
@@ -1642,6 +1747,39 @@ function viewUpdates(){
     picker.value='';
   };
   showLiveRate('#liverate');
+  if(!offscreen&&!PRIV())wireSwipeRows(view);
+}
+
+/* a history row slides to the right to show its actions, as a list in iOS does in Hebrew.
+   A short slide springs back; past half the actions it stays open until something else is touched. */
+function wireSwipeRows(root){
+  const AW=152;let open=null;
+  const setX=(row,x,anim)=>{const r=row.querySelector('.historyRow');
+    r.style.transition=anim&&!calm()?'transform .34s cubic-bezier(.32,.72,0,1)':'none';r.style.transform=x?`translate3d(${x}px,0,0)`:'';row.classList.toggle('opened',x>0)};
+  const closeOpen=()=>{if(open){setX(open,0,true);open=null}};
+  root.querySelectorAll('.swipeRow').forEach(row=>{
+    const r=row.querySelector('.historyRow');let sx=0,sy=0,x0=0,axis=null,moved=false;
+    row.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;axis=null;moved=false;x0=row===open?AW:0;if(open&&open!==row)closeOpen()},{passive:true});
+    row.addEventListener('touchmove',e=>{const t=e.touches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+      if(!axis){if(Math.hypot(dx,dy)<8)return;axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y'}
+      if(axis!=='x')return;e.preventDefault();moved=true;
+      let x=x0+dx;if(x<0)x=0;if(x>AW)x=AW+(x-AW)*.25;setX(row,x,false)},{passive:false});
+    row.addEventListener('touchend',e=>{if(axis!=='x')return;const t=e.changedTouches[0],x=x0+t.clientX-sx;
+      if(x>AW/2){setX(row,AW,true);open=row}else{setX(row,0,true);if(open===row)open=null}});
+    /* while a row is open, a tap on it closes it instead of opening the form */
+    r.addEventListener('click',e=>{if(moved||row.classList.contains('opened')){e.stopImmediatePropagation();e.preventDefault();moved=false;closeOpen()}},true);
+  });
+  root.querySelectorAll('[data-sedit]').forEach(b=>b.onclick=()=>{closeOpen();openForm(b.dataset.sedit)});
+  root.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{const d=b.dataset.sdel;
+    if(!confirm('למחוק את העדכון מ-'+dlong(d)+'? אי אפשר לבטל את זה.')){closeOpen();return}
+    S.updates=S.updates.filter(x=>x.date!==d);open=null;render();save();toast('העדכון נמחק')});
+}
+
+/* a short check in the middle of the screen when an update is saved */
+function successHud(text){
+  const h_=document.createElement('div');h_.className='hud';h_.setAttribute('role','status');
+  h_.innerHTML=`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg><span>${esc(text)}</span>`;
+  document.body.appendChild(h_);setTimeout(()=>h_.classList.add('out'),1150);setTimeout(()=>h_.remove(),1500);
 }
 
 function openForm(date,pre){
@@ -1778,7 +1916,7 @@ function openForm(date,pre){
       S.ports[id]=(S.ports[id]||[]).filter(p=>!ds.includes(p.date));
       if(!S.ports[id].length)delete S.ports[id];
     }
-    for(const id in attach)addSnapshot(id,u.date,attach[id]);closeLayer();tab='home';render();save();toast(Object.keys(attach).length?'העדכון והאחזקות נשמרו':Object.keys(drop).length?'העדכון נשמר והאחזקות נמחקו':'העדכון נשמר')};
+    for(const id in attach)addSnapshot(id,u.date,attach[id]);closeLayer();tab='home';render();save();successHud(Object.keys(attach).length?'העדכון והאחזקות נשמרו':Object.keys(drop).length?'העדכון נשמר והאחזקות נמחקו':'העדכון נשמר')};
   if(editing)$('#del').onclick=async()=>{if(!confirm('למחוק את העדכון מ-'+dlong(editing.date)+'?'))return;S.updates=S.updates.filter(x=>x.date!==editing.date);closeLayer();render();save();toast('העדכון נמחק')};
 }
 let liveRate=null,liveAt=0;
@@ -1857,9 +1995,73 @@ const toPct=se=>{
   if(pts.length<2)return null;
   return {...se,pts:pts.map(p=>({d:p.d,v:(p.v/base-1)*100}))};
 };
+/* ---------- insights: what the whole history says, as cards in the manner of Apple Health ----------
+   every number comes from the updates already kept; nothing is fetched */
+const INST_NAME={mizrahi:'מזרחי טפחות',meitav:'מיטב',more:'מור',chase:'Chase'};
+const II={
+  peak:'<path d="M3 18l5-6 4 3 6-8 3 3"/><path d="M15 7h3v3"/>',
+  dd:'<path d="M3 6l5 6 4-3 6 8 3-3"/>',
+  month:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  year:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+  star:'<path d="M12 4l2.4 5 5.3.6-4 3.6 1.1 5.3L12 15.8 7.2 18.5l1.1-5.3-4-3.6 5.3-.6z"/>',
+  grid:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+  pie:'<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 2.5A8 8 0 0 1 21.5 9H15z"/>'
+};
+const insTile=(cls_,icon,title,value,sub,wide)=>`<div class="ins ${cls_}${wide?' wide':''}"><div class="insHead"><svg viewBox="0 0 24 24" aria-hidden="true">${II[icon]}</svg><span>${title}</span></div>${value}${sub?`<div class="insSub">${sub}</div>`:''}</div>`;
+function insightsHTML(U){
+  const C=U.map(calc),n=U.length,tot=C.map(c=>c.total),last=tot[n-1];
+  /* the high point, and how far the last update is from it */
+  let pk=0;tot.forEach((v,i)=>{if(v>=tot[pk])pk=i});
+  const atPeak=pk===n-1,dd=tot[pk]?(last-tot[pk])/tot[pk]:0;
+  /* change over a month and a year, from the update nearest that far back */
+  const pts=U.map((u,i)=>({d:u.date,i}));
+  const span=key=>{const r=overviewPoints(pts,key);return r.length>1?r[0].i:-1};
+  const chg=(i,label)=>{if(i<0)return {v:'<div class="insVal flat">—</div>',s:'אין עדיין עדכון מלפני '+label};
+    const d=last-tot[i];return {v:`<div class="insVal n ${cls(d)}">${signedBy(d,ils)}</div>`,s:`<bdi class="n ${cls(d)}">${tot[i]?pct(d/tot[i],2):''}</bdi> · מ־<bdi class="n">${dshort(U[i].date)}</bdi>`}};
+  const m1=chg(span('1'),'חודש'),y1=chg(span('12'),'שנה');
+  const full=Date.parse(U[n-1].date)-Date.parse(U[0].date)<330*864e5;
+  /* who carried the change since tracking began */
+  const acc=visAcc().map(a=>({a,d:C[n-1].acc[a.id]-C[0].acc[a.id]})).sort((x,y)=>y.d-x.d);
+  const gain=last-tot[0],top=acc[0];
+  let h=`<section class="insights"><div class="insGrid">`;
+  h+=insTile('peak','peak','שיא ההון',`<div class="insVal n">${ils(tot[pk])}</div>`,atPeak?'<b class="up">העדכון האחרון הוא השיא</b>':`נקבע ב־<bdi class="n">${dshort(U[pk].date)}</bdi>`);
+  h+=insTile('dd','dd','מרחק מהשיא',`<div class="insVal n ${atPeak?'up':'down'}">${atPeak?'0%':pct(dd,2)}</div>`,atPeak?'בשיא כרגע':`<bdi class="n">${signedBy(last-tot[pk],ils)}</bdi> מתחת לשיא`);
+  h+=insTile('month','month','שינוי חודשי',m1.v,m1.s);
+  /* with less than a year kept, the yearly card says what it really measures */
+  h+=insTile('year','year',full?'מתחילת המעקב':'שינוי שנתי',y1.v,y1.s);
+  if(top&&n>1)h+=insTile('star','star','תרם הכי הרבה',`<div class="insVal insName" style="--brand:${acol(top.a.color)}">${accountIcon(top.a)}<span>${esc(top.a.short||top.a.name)}</span></div>`,
+    `<bdi class="n ${cls(top.d)}">${signedBy(top.d,ils)}</bdi>${gain>0&&top.d>0?` · <bdi class="n">${Math.round(top.d/gain*100)}%</bdi> מהעלייה`:''} מתחילת המעקב`,true);
+  /* a year of months: each month's change, from its last update to the last update before it */
+  const ends=new Map();U.forEach((u,i)=>ends.set(u.date.slice(0,7),i));
+  const keys=[...ends.keys()];const mchg={};
+  keys.forEach((k,j)=>{const i=ends.get(k),pi=j?ends.get(keys[j-1]):0;if(i!==pi||j)mchg[k]=tot[pi]?(tot[i]-tot[pi])/tot[pi]:0});
+  const years=[...new Set(keys.map(k=>k.slice(0,4)))].reverse();
+  const maxAbs=Math.max(.005,...Object.values(mchg).map(Math.abs));
+  const MON=['ינו','פבר','מרץ','אפר','מאי','יונ','יול','אוג','ספט','אוק','נוב','דצמ'];
+  let hm='<div class="heat" role="table" aria-label="שינוי ההון בכל חודש">';
+  for(const y of years){hm+=`<div class="heatRow" role="row"><span class="heatY n" role="rowheader">${y}</span><div class="heatCells">`;
+    for(let m=1;m<=12;m++){const k=y+'-'+String(m).padStart(2,'0'),v=mchg[k];
+      const has=v!==undefined,a=has?Math.min(1,.25+.75*Math.abs(v)/maxAbs):0;
+      hm+=`<span role="cell" class="hc ${has?(v>0?'pos':v<0?'neg':'zero'):''}" style="--a:${a.toFixed(2)}" title="${MON[m-1]} ${y}${has?': '+pct(v,1):''}" aria-label="${MON[m-1]} ${y} ${has?pct(v,1):'אין נתונים'}"><i>${MON[m-1]}</i>${has?`<b class="n">${(v*100).toFixed(1)}</b>`:''}</span>`}
+    hm+='</div></div>'}
+  hm+='</div>';
+  const posM=Object.values(mchg).filter(v=>v>0).length,negM=Object.values(mchg).filter(v=>v<0).length;
+  h+=insTile('grid','grid','חודשים חיוביים ושליליים',hm,`<bdi class="n up">${posM}</bdi> חיוביים · <bdi class="n down">${negM}</bdi> שליליים · באחוזים`,true);
+  /* how the money splits between the institutions that hold it */
+  const inst=new Map();
+  for(const a of visAcc()){const v=C[n-1].acc[a.id];if(v<=0)continue;const b=accountBrand(a);
+    const key=b?b.name:'acc:'+a.id;const e=inst.get(key)||{name:b?(INST_NAME[b.name]||b.name):(a.short||a.name),color:b?b.color:acol(a.color),a,v:0};e.v+=v;inst.set(key,e)}
+  const list=[...inst.values()].sort((x,y)=>y.v-x.v),pos=list.reduce((s_,e)=>s_+e.v,0);
+  if(list.length){
+    const bar=`<div class="instBar" role="img" aria-label="חלוקה בין הגופים">${list.map(e=>`<i style="flex:${e.v} 0 0;background:${e.color}"></i>`).join('')}</div>`;
+    const rows=list.map(e=>`<div class="instRow" style="--brand:${e.color}">${accountIcon(e.a)}<span class="instNm">${esc(e.name)}</span><bdi class="n instPc">${(e.v/pos*100).toFixed(1)}%</bdi><bdi class="n instV">${ils(e.v)}</bdi></div>`).join('');
+    h+=insTile('pie','pie','התפלגות בין הגופים',bar+rows,'',true);
+  }
+  return h+'</div></section>';
+}
 function viewCompare(){
-  const U=sorted();let h=`<div class="pagehead"><h1>השוואה</h1><p>בחירת תקופה או שני עדכונים להשוואה</p></div>`;
-  if(U.length<2){setTop('השוואה');view.innerHTML=h+`<div class="empty"><h2>צריך לפחות שני עדכונים</h2><p>אחרי העדכון השני אפשר יהיה להשוות ביניהם.</p>${PRIV()?'':emptyStateAction()}</div>`;return}
+  const U=sorted();let h=`<div class="pagehead"><h1>תובנות</h1></div>`;
+  if(U.length<2){setTop('תובנות');view.innerHTML=h+`<div class="empty"><h2>צריך לפחות שני עדכונים</h2><p>אחרי העדכון השני אפשר יהיה להשוות ביניהם.</p>${PRIV()?'':emptyStateAction()}</div>`;return}
   /* the default window is the whole tracked period; a date the reader picks is kept */
   const st=viewCompare.st||(viewCompare.st={});
   if(!U.some(u=>u.date===st.a))st.a=U[0].date;
@@ -1880,7 +2082,7 @@ function viewCompare(){
     if(active)marked=true;
     return `<button type="button" aria-pressed="${active}" data-period="${range[0].d}" ${range.length<2?'disabled':''} aria-label="${key==='prev'?'מהעדכון הקודם':key==='3'?'שלושה חודשים':name}">${name}</button>`;
   }).join('');
-  h+=`<section class="comparePanel">
+  h+=insightsHTML(U)+`<h2 class="cmpHead">השוואה בין תאריכים</h2><section class="comparePanel">
     <div class="pick"><div><label for="ca">מתאריך</label><select id="ca">${opts(st.a)}</select></div><div><label for="cb">עד תאריך</label><select id="cb">${opts(st.b)}</select></div></div>
     <div class="quickPeriods" role="group" aria-label="תקופות עד העדכון האחרון">${periods}</div>
     ${accounts.length?`<div class="cmpHero"><div class="cmpCaption">שינוי בחשבונות שנבחרו · ${accounts.length}</div>${delta(left,right)}${pair(left,right)}</div>`:''}
@@ -1916,7 +2118,7 @@ function viewCompare(){
   h+=`</section>`;
   h+=`<section><div class="panel facts"><div><small>ימים בין התאריכים</small><b>${Math.abs(Math.round((new Date(B.date)-new Date(A.date))/864e5))}</b></div><div><small>שער דולר</small><b>${A.rate?A.rate.toFixed(3):'—'} → ${B.rate?B.rate.toFixed(3):'—'}</b></div></div></section>`;
   view.innerHTML=h;
-  setTop('השוואה');
+  setTop('תובנות');
   if(offscreen)return;
   view.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{
     st.a=b.dataset.period;st.b=U[U.length-1].date;viewCompare();
@@ -3577,7 +3779,7 @@ const tabSwipe={busy:false};
     if(!canStart())return;
     if(e.pointerType==='mouse'&&e.button!==0)return;
     /* a sideways drag on a chart reads the chart; it does not turn the page */
-    if(e.target.closest('.sheet,input,select,textarea,.chiprow,.segbar,.ranges,.tabbar,svg.chart,svg.pxchart,.zoom'))return;
+    if(e.target.closest('.sheet,input,select,textarea,.chiprow,.segbar,.ranges,.tabbar,svg.chart,svg.pxchart,.zoom,.swipeRow'))return;
     {const pn=e.target.closest('.panel,.pxwrap');if(pn&&pn.querySelector('svg.chart,svg.pxchart'))return}
     armed=true;on=false;eat=false;sx=e.clientX;sy=e.clientY;pid=e.pointerId;
   },{passive:true});
