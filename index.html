@@ -819,6 +819,15 @@ h2.cmpHead{margin:26px 20px 10px;font-size:1.13rem}
 
 /* long lists skip the work for what is off screen; the browser remembers each section's size */
 .history section,.compareRows,.insights .ins.wide{content-visibility:auto;contain-intrinsic-size:auto 320px}
+
+/* a chart in a page that is still sliding in waits for it to arrive before it draws itself */
+@media (prefers-reduced-motion:no-preference){.sheet svg .draw{animation-delay:.4s}}
+
+body.layerAnim .sheet header,body.layerAnim .sheet footer{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body.layerAnim .sheet header{background:var(--bg)}body.layerAnim .sheet footer{background:var(--surface)}
+body.layerAnim #tabbar>div,body.layerAnim #tabbar>.plus,body.layerAnim .eye{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--surface)}
+/* a page that covers the screen hides the dock under it, so nothing is blurred behind it while it scrolls */
+body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 </style>
 </head>
 <body>
@@ -2737,11 +2746,13 @@ function Velocity(){const h=[];return{add(p){const t=performance.now();h.push([p
 let stack=[];
 function stageNode(el){return el||$('#app')}
 function underTx(el,p){
+  return;   /* the page under a sheet no longer moves: on a phone, moving the whole long page each frame cost more than it showed */
   const n=stageNode(el);if(!n)return;
   if(!n.style.willChange)n.style.willChange='transform';
   n.style.transform=`translateX(${(p*22).toFixed(2)}%)`;
 }
 function underZoom(el,p){
+  return;
   const n=stageNode(el);if(!n)return;
   if(!n.style.willChange)n.style.willChange='transform';
   n.style.transform=`scale(${(1-.035*p).toFixed(4)})`;
@@ -2782,25 +2793,62 @@ function openLayer(html,push,origin){
   const L={el,sc,s,set,kind,under,origin};stack.push(L);
   /* inserting a full screen and animating it in the same frame makes the first frames of the
      motion compete with laying it out. Give the browser that frame, then move. */
-  const go=()=>s.to(1,{damping:1,response:origin?.38:kind==='push'?.36:.36},
-    ()=>{el.style.willChange=''});        /* a page that has arrived needs no layer of its own */
-  if(calm())go(); else requestAnimationFrame(()=>requestAnimationFrame(go));
+  const go=()=>{
+    if(calm()){s.jump(1);el.style.willChange='';return}
+    L.anim=layerAnim(L,0,1,origin?.38:.36,()=>{s.jump(1);el.style.willChange='';L.anim=null});
+  };
+  requestAnimationFrame(()=>requestAnimationFrame(go));
   grab(L);
   const body=el.querySelector('.body'),head=el.querySelector('header');
   if(body&&head)body.addEventListener('scroll',()=>head.classList.toggle('edge',body.scrollTop>2),{passive:true});
   return L;
 }
+/* the same critically damped spring as Spring(), written out as keyframes and played by the
+   browser. A transform and opacity animation runs on the compositor in Safari: its frames keep
+   coming while the main thread lays out the page that is arriving, which a script driven
+   spring cannot do. */
+function layerVals(L,p){
+  const {kind,origin}=L;
+  if(origin){const e=p<0?0:p>1?1:p;
+    if(e>=.995)return {t:'none',o:1,so:.1};
+    const k=.94+.06*e,o=(1-e)*.5;
+    return {t:`translate3d(0,${(origin.dy*o).toFixed(1)}px,0) scale(${k.toFixed(4)})`,o:Math.min(1,e*2.6),so:p*.1}}
+  return {t:kind==='push'?`translateX(${(-(1-p)*100).toFixed(3)}%)`:`translateY(${((1-p)*100).toFixed(3)}%)`,o:1,so:p*(kind==='push'?.1:.4)};
+}
+function layerAnim(L,from,to,r,done){
+  const w=2*Math.PI/r,T=7.5/w,N=24,ef=[],sf=[];
+  for(let i=0;i<=N;i++){const t=T*i/N,g=(1+w*t)*Math.exp(-w*t),p=i===N?to:to+(from-to)*g,v=layerVals(L,p);
+    ef.push({transform:v.t,opacity:v.o});sf.push({opacity:v.so})}
+  if(L.origin)L.el.style.transformOrigin=`${L.origin.cx.toFixed(0)}px ${L.origin.cy.toFixed(0)}px`;
+  L.el.style.willChange='transform,opacity';
+  /* while it moves, no glass: a blur inside a page that is scaling and fading, or over one, is
+     the costliest thing Safari can be asked to draw each frame */
+  document.body.classList.add('layerAnim');document.body.classList.remove('layerOpen');
+  const o={duration:T*1000,easing:'linear',fill:'forwards'};
+  const a=L.el.animate(ef,o);L.sc.animate(sf,o);
+  a.onfinish=()=>{done&&done();L.el.getAnimations().forEach(x=>x.cancel());L.sc.getAnimations().forEach(x=>x.cancel());
+    document.body.classList.remove('layerAnim');document.body.classList.toggle('layerOpen',stack.length>0)};
+  return a;
+}
 function closeLayer(vel){
   const L=stack.pop();if(!L)return;
+  if(L.anim){L.anim.onfinish=null;L.el.getAnimations().forEach(x=>x.cancel());L.sc.getAnimations().forEach(x=>x.cancel());L.anim=null;L.s.jump(1)}
+  /* a plain close (the back button, a save) is played by the browser like the opening;
+     a close that a finger flicked keeps the script spring, which carries the finger's speed */
+  if(!vel&&!calm()){
+    L.s.stop();const from=L.s.value;
+    layerAnim(L,from,0,L.kind==='push'?.22:.26,()=>{L.el.remove();L.sc.remove();if(!stack.length)clearStage()});
+    return;
+  }
   /* give the page a layer of its own for the way out too, or every frame of the close
      repaints the whole thing instead of moving a picture that is already drawn */
   L.el.style.willChange=L.origin?'transform,opacity':'transform';
   L.s.to(0,{damping:1,response:L.kind==='push'?.22:.26,velocity:vel||0},()=>{
     L.el.style.willChange='';L.el.remove();L.sc.remove();
-    if(!stack.length)clearStage();
+    if(!stack.length){clearStage();document.body.classList.remove('layerOpen','layerAnim')}
   });
 }
-function closeAllLayers(){stack.forEach(L=>{L.s.stop();L.el.remove();L.sc.remove()});stack=[];clearStage();layer.innerHTML=''}
+function closeAllLayers(){stack.forEach(L=>{L.s.stop();L.el.remove();L.sc.remove()});stack=[];clearStage();layer.innerHTML='';document.body.classList.remove('layerAnim','layerOpen')}
 /* edge-swipe back on a pushed page; drag-down on a sheet. 1:1 with the finger, then momentum. */
 function grab(L){
   const {el,kind,s}=L,area=kind==='push'?el:el.querySelector('header');if(!area)return;
@@ -2821,6 +2869,7 @@ function grab(L){
       const dx=Math.abs(x-sx),dy=Math.abs(y-sy);
       if(kind==='push'){if(dy>10&&dy>dx){armed=false;return}if(dx<8)return}
       else {if(dx>10&&dx>dy){armed=false;return}if(dy<6)return}
+      if(L.anim){L.anim.onfinish=null;el.getAnimations().forEach(q=>q.cancel());L.sc.getAnimations().forEach(q=>q.cancel());L.anim=null;s.jump(1);el.style.willChange=''}
       on=true;start=kind==='push'?x:y;base=s.value;s.stop();
       vt=Velocity();vt.add(start);
       try{area.setPointerCapture(pid)}catch(err){}
