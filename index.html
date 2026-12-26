@@ -464,10 +464,10 @@ svg.pxchart .pxknob{stroke:var(--surface);stroke-width:2;vector-effect:non-scali
 #ch-total .zbtn svg{width:18px;height:18px}
 #ch-total .draw{animation-duration:.48s;animation-delay:0s}
 .graphFoot{display:flex;align-items:center;justify-content:center;min-height:36px;font-size:.76rem;color:var(--muted);padding:0 38px;text-align:center}
-.ranges{display:flex;gap:3px;padding:3px;background:var(--fill);border-radius:28px}
+.ranges{display:flex;gap:3px;padding:4px;background:var(--surface);border-radius:28px;box-shadow:inset 0 0 0 1px rgba(30,45,60,.06),0 2px 9px rgba(20,30,55,.04)}
 .ranges button{position:relative;flex:1;font-size:.83rem;min-height:36px;border-radius:24px;font-weight:600}
 .ranges button:before{content:'';position:absolute;inset:-4px 0}
-.ranges button[aria-pressed=true]{background:var(--tint);box-shadow:0 1px 5px #0a84ff40;color:#fff}
+.ranges button[aria-pressed=true]{background:var(--pill);box-shadow:none;color:var(--tink)}
 .wallet{margin-top:24px}
 .walletRow.row{grid-template-columns:38px minmax(0,1fr) minmax(0,15%) auto;gap:10px;padding:14px;min-height:76px}
 .walletRow.row:before{inset-inline-start:62px}
@@ -518,7 +518,7 @@ svg.pxchart .pxknob{stroke:var(--surface);stroke-width:2;vector-effect:non-scali
 .walletRow .val .roll{font-size:min(1rem,4vw)}
 .walletRow .val b .dig b{font-size:inherit}
 @media(prefers-color-scheme:dark){
- .ranges button[aria-pressed=true]{background:var(--tint);color:#fff}
+ .ranges button[aria-pressed=true]{background:var(--pill);color:var(--tink)}
  .ranges{background:#1c1c1e}
 }
 @supports not ((backdrop-filter:blur(5px)) or (-webkit-backdrop-filter:blur(5px))){
@@ -845,7 +845,7 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 #tabbar>div,.ranges{touch-action:pan-y}
 #tabbar>div.scrubbing button.hover{color:var(--tink)}
 #tabbar>div.scrubbing button:not(.hover){color:var(--tabink,var(--muted))}
-.ranges.scrubbing button.hover{background:var(--tint);box-shadow:0 1px 5px #0a84ff40;color:#fff}
+.ranges.scrubbing button.hover{background:var(--pill);box-shadow:none;color:var(--tink)}
 .ranges.scrubbing button.dim{background:transparent;box-shadow:none;color:inherit}
 
 
