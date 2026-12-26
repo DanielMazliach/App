@@ -838,6 +838,16 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .sheet .curtain{animation-delay:.4s}
 @keyframes curtain{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){.curtain{display:none}}
+
+.insights.instSplit{margin-top:22px}
+
+/* sliding along the tab bar or the periods: the choice under the finger is marked as it passes */
+#tabbar>div,.ranges{touch-action:pan-y}
+#tabbar>div.scrubbing button.hover{color:var(--tink)}
+#tabbar>div.scrubbing button:not(.hover){color:var(--tabink,var(--muted))}
+.ranges.scrubbing button.hover{background:var(--surface);box-shadow:0 1px 5px #0002;color:var(--tink)}
+.ranges.scrubbing button.dim{background:transparent;box-shadow:none;color:inherit}
+@media (prefers-color-scheme:dark){.ranges.scrubbing button.hover{background:#434347;color:#fff}}
 </style>
 </head>
 <body>
@@ -2056,25 +2066,19 @@ function insightsHTML(U){
   const C=U.map(calc),n=U.length,tot=C.map(c=>c.total),last=tot[n-1];
   /* the high point, and how far the last update is from it */
   let pk=0;tot.forEach((v,i)=>{if(v>=tot[pk])pk=i});
-  const atPeak=pk===n-1,dd=tot[pk]?(last-tot[pk])/tot[pk]:0;
+  const atPeak=pk===n-1;
   /* change over a month and a year, from the update nearest that far back */
   const pts=U.map((u,i)=>({d:u.date,i}));
   const span=key=>{const r=overviewPoints(pts,key);return r.length>1?r[0].i:-1};
   const chg=(i,label)=>{if(i<0)return {v:'<div class="insVal flat">—</div>',s:'אין עדיין עדכון מלפני '+label};
     const d=last-tot[i];return {v:`<div class="insVal n ${cls(d)}">${signedBy(d,ils)}</div>`,s:`<bdi class="n ${cls(d)}">${tot[i]?pct(d/tot[i],2):''}</bdi> · מ־<bdi class="n">${dshort(U[i].date)}</bdi>`}};
-  const m1=chg(span('1'),'חודש'),y1=chg(span('12'),'שנה');
+  const y1=chg(span('12'),'שנה');
   const full=Date.parse(U[n-1].date)-Date.parse(U[0].date)<330*864e5;
-  /* who carried the change since tracking began */
-  const acc=visAcc().map(a=>({a,d:C[n-1].acc[a.id]-C[0].acc[a.id]})).sort((x,y)=>y.d-x.d);
-  const gain=last-tot[0],top=acc[0];
   let h=`<section class="insights"><div class="insGrid">`;
   h+=insTile('peak','peak','שיא ההון',`<div class="insVal n">${ils(tot[pk])}</div>`,atPeak?'<b class="up">העדכון האחרון הוא השיא</b>':`נקבע ב־<bdi class="n">${dshort(U[pk].date)}</bdi>`);
-  h+=insTile('dd','dd','מרחק מהשיא',`<div class="insVal n ${atPeak?'up':'down'}">${atPeak?'0%':pct(dd,2)}</div>`,atPeak?'בשיא כרגע':`<bdi class="n">${signedBy(last-tot[pk],ils)}</bdi> מתחת לשיא`);
-  h+=insTile('month','month','שינוי חודשי',m1.v,m1.s);
+
   /* with less than a year kept, the yearly card says what it really measures */
   h+=insTile('year','year',full?'מתחילת המעקב':'שינוי שנתי',y1.v,y1.s);
-  if(top&&n>1)h+=insTile('star','star','תרם הכי הרבה',`<div class="insVal insName" style="--brand:${acol(top.a.color)}">${accountIcon(top.a)}<span>${esc(top.a.short||top.a.name)}</span></div>`,
-    `<bdi class="n ${cls(top.d)}">${signedBy(top.d,ils)}</bdi>${gain>0&&top.d>0?` · <bdi class="n">${Math.round(top.d/gain*100)}%</bdi> מהעלייה`:''} מתחילת המעקב`,true);
   /* a year of months: each month's change, from its last update to the last update before it */
   const ends=new Map();U.forEach((u,i)=>ends.set(u.date.slice(0,7),i));
   const keys=[...ends.keys()];const mchg={};
@@ -2091,6 +2095,10 @@ function insightsHTML(U){
   hm+='</div>';
   const posM=Object.values(mchg).filter(v=>v>0).length,negM=Object.values(mchg).filter(v=>v<0).length;
   h+=insTile('grid','grid','חודשים חיוביים ושליליים',hm,`<bdi class="n up">${posM}</bdi> חיוביים · <bdi class="n down">${negM}</bdi> שליליים · באחוזים`,true);
+  return h+'</div></section>';
+}
+function instSplitHTML(U){
+  const C=U.map(calc),n=U.length;
   /* how the money splits between the institutions that hold it */
   const inst=new Map();
   for(const a of visAcc()){const v=C[n-1].acc[a.id];if(v<=0)continue;const b=accountBrand(a);
@@ -2099,9 +2107,9 @@ function insightsHTML(U){
   if(list.length){
     const bar=`<div class="instBar" role="img" aria-label="חלוקה בין הגופים">${list.map(e=>`<i style="flex:${e.v} 0 0;background:${e.color}"></i>`).join('')}</div>`;
     const rows=list.map(e=>`<div class="instRow" style="--brand:${e.color}">${accountIcon(e.a)}<span class="instNm">${esc(e.name)}</span><bdi class="n instPc">${(e.v/pos*100).toFixed(1)}%</bdi><bdi class="n instV">${ils(e.v)}</bdi></div>`).join('');
-    h+=insTile('pie','pie','התפלגות בין הגופים',bar+rows,'',true);
+    return `<section class="insights instSplit"><div class="insGrid">${insTile('pie','pie','התפלגות בין הגופים',bar+rows,'',true)}</div></section>`;
   }
-  return h+'</div></section>';
+  return '';
 }
 function viewCompare(){
   const U=sorted();let h=`<div class="pagehead"><h1>תובנות</h1></div>`;
@@ -2160,7 +2168,7 @@ function viewCompare(){
       return `<div class="row dotted"><span class="spine" style="background:${se.color}"></span><span class="nm">${esc(se.name)}</span><span class="val"><b class="n ${cls(v,100)}">${pct(v/100,1)}</b><span class="n flat">מ-${dshort(se.pts[0].d)}</span></span></div>`}).join('')}</div>`;
   }
   h+=`</section>`;
-  h+=`<section><div class="panel facts"><div><small>ימים בין התאריכים</small><b>${Math.abs(Math.round((new Date(B.date)-new Date(A.date))/864e5))}</b></div><div><small>שער דולר</small><b>${A.rate?A.rate.toFixed(3):'—'} → ${B.rate?B.rate.toFixed(3):'—'}</b></div></div></section>`;
+  h+=instSplitHTML(U);
   view.innerHTML=h;
   setTop('תובנות');
   if(offscreen)return;
@@ -3954,6 +3962,45 @@ const tabSwipe={busy:false};
     if(n)toast(n===1?'המלצה אחת עודכנה':n+' המלצות עודכנו');
   };
   addEventListener('pointerup',release);addEventListener('pointercancel',release);
+})();
+
+/* ---------- slide along a row of options ----------
+   a finger that slides along the tab bar or the row of periods moves the choice with it, as the
+   tab bar and segmented controls of iOS do; the option under the finger when it lifts is the one
+   picked. A plain tap works as before. */
+(()=>{
+  const GROUPS=[
+    {bar:'#tabbar>div',item:'[data-tab]',show:(bar,b)=>{const i=TABS.indexOf(b.dataset.tab);
+      $('#tabbar').style.setProperty('--shift',(-100*i)+'%');bar.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('hover',x===b))}},
+    {bar:'.ranges',item:'[data-range]',show:(bar,b)=>bar.querySelectorAll('[data-range]').forEach(x=>{x.classList.toggle('hover',x===b);x.classList.toggle('dim',x!==b)})}
+  ];
+  let cur=null,quietUntil=0;
+  const under=(c,x)=>{let best=null,bd=1e9;
+    c.bar.querySelectorAll(c.g.item).forEach(b=>{const r=b.getBoundingClientRect(),d=x<r.left?r.left-x:x>r.right?x-r.right:0;if(d<bd){bd=d;best=b}});return best};
+  document.addEventListener('pointerdown',e=>{
+    if(e.button>0)return;cur=null;
+    for(const g of GROUPS){const bar=e.target.closest(g.bar);if(bar&&e.target.closest(g.item)){cur={g,bar,sx:e.clientX,sy:e.clientY,moved:false,pick:null,id:e.pointerId};break}}
+  },true);
+  document.addEventListener('pointermove',e=>{
+    if(!cur||e.pointerId!==cur.id)return;
+    const dx=e.clientX-cur.sx,dy=e.clientY-cur.sy;
+    if(!cur.moved){if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)){if(Math.abs(dy)>12)cur=null;return}
+      cur.moved=true;cur.bar.classList.add('scrubbing')}
+    const b=under(cur,e.clientX);
+    if(b&&b!==cur.pick){cur.pick=b;cur.g.show(cur.bar,b);
+      if(navigator.vibrate&&matchMedia('(pointer:coarse)').matches&&!calm())try{navigator.vibrate(5)}catch(_){}}
+  },true);
+  const end=e=>{
+    if(!cur||e.pointerId!==cur.id)return;const c=cur;cur=null;
+    if(!c.moved)return;
+    c.bar.classList.remove('scrubbing');
+    c.bar.querySelectorAll('.hover,.dim').forEach(x=>x.classList.remove('hover','dim'));
+    quietUntil=performance.now()+450;           /* the tap the browser may still send is not a choice */
+    if(e.type==='pointercancel'||!c.pick){render();return}
+    c.pick.click();
+  };
+  document.addEventListener('pointerup',end,true);document.addEventListener('pointercancel',end,true);
+  document.addEventListener('click',e=>{if(e.isTrusted&&performance.now()<quietUntil&&e.target.closest('[data-tab],[data-range]')){e.stopImmediatePropagation();e.preventDefault()}},true);
 })();
 
 /* Short tactile feedback only for touch interactions on supporting devices. */
