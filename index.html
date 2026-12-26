@@ -866,6 +866,16 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .estDelta{font-size:.85rem;color:var(--muted);margin-top:2px}
 .estDelta .n{font-weight:600}
 .estNote{font-size:.74rem;color:var(--muted);margin-top:8px;line-height:1.4}
+
+.estMore{margin-top:10px;border-top:.5px solid var(--line);padding-top:8px}
+.estMore summary{cursor:pointer;color:var(--tink);font-weight:600;font-size:.85rem;list-style:none;padding:4px 0}
+.estMore summary::-webkit-details-marker{display:none}
+.estMore summary::after{content:' ›';display:inline-block;transform:rotate(90deg)}
+.estMore[open] summary::after{transform:rotate(-90deg)}
+.estRow{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;padding:7px 0}
+.estRow .walletIcon{width:30px;height:30px}
+.estNm{display:flex;flex-direction:column;min-width:0}.estNm b{font-size:.9rem}.estNm small{font-size:.72rem;color:var(--muted)}
+.estAmt{display:flex;flex-direction:column;align-items:flex-end}.estAmt bdi{font-weight:600;font-size:.9rem}.estAmt small{font-size:.74rem}
 </style>
 </head>
 <body>
@@ -2602,24 +2612,40 @@ async function runEstimate(){
       if(i+6<list.length)await sleep(1100);
     }
   }
-  const acc={...last.acc};let priced=0,holdN=0,pricedV=0,holdV=0;
-  for(const {a,snap} of snaps){
-    let delta=0;
+  const acc={...last.acc};let priced=0,holdN=0,pricedV=0,holdV=0;const rows=[];
+  const snapOf=new Map(snaps.map(x=>[x.a.id,x.snap]));
+  for(const a of visAcc()){
+    const was=last.acc[a.id]||0,snap=snapOf.get(a.id);
+    if(!snap){rows.push({a,was,now:was,note:'בלי קובץ אחזקות'});continue}
+    /* a file older than the last update would count again what that update already holds:
+       the value moved between the file's day and the update's day. Such an account keeps the
+       value of its update until a file of the same day is attached. */
+    if(snap.date!==lastU.date){rows.push({a,was,now:was,note:'קובץ האחזקות ישן מהעדכון'});continue}
+    let delta=0,np=0,nh=0;
     for(const h of snap.hold){
-      holdN++;holdV+=h.v;
+      nh++;holdN++;holdV+=h.v;
       let nv=h.v;
       if(isUsd(h.cur)&&h.vc>0){
         const t=h.cash?'':tickOf(h),p=t&&px[t];
         let vc=h.vc;
-        if(p){vc=h.qty>0?h.qty*p:(h.price>0?h.vc*p/h.price:h.vc);priced++;pricedV+=h.v}
-        if(rate>0)nv=vc*rate;
+        if(p){
+          /* two ways to the new value; take the one that agrees with the file, and skip a
+             price that would move a holding by more than half in a few days: the file and the
+             price source then disagree on the unit (cents, a different share class) */
+          const byQty=h.qty>0?h.qty*p:0,byPrice=h.price>0?h.vc*p/h.price:0;
+          const opts=[byQty,byPrice].filter(x=>x>0&&x/h.vc>.5&&x/h.vc<1.6);
+          if(opts.length){vc=opts.sort((x,y)=>Math.abs(x-h.vc)-Math.abs(y-h.vc))[0];priced++;np++;pricedV+=h.v}
+        }
+        const snapRate=h.v>0&&h.vc>0?h.v/h.vc:0;
+        if(rate>0&&snapRate>0)nv=vc*rate;else if(snapRate>0)nv=vc*snapRate;
       }
       delta+=nv-h.v;
     }
-    acc[a.id]=(acc[a.id]||0)+delta;
+    acc[a.id]=was+delta;
+    rows.push({a,was,now:was+delta,note:np?`מחיר של היום ל־${np} מתוך ${nh} ניירות`:'רק שער הדולר עודכן'});
   }
   const total=visAcc().reduce((s_,a)=>s_+(acc[a.id]||0),0);
-  EST={at:Date.now(),total,base:last.total,date:lastU.date,acc,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!S.fh,usd:list.length};
+  EST={at:Date.now(),total,base:last.total,date:lastU.date,acc,rows,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!S.fh,usd:list.length};
 }
 function estHTML(lastC){
   const fresh=EST&&Date.now()-EST.at<EST_FRESH&&EST.base===lastC.total;
@@ -2640,6 +2666,8 @@ function estHTML(lastC){
       <button type="button" data-est="close" aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></span></div>
     <div class="estVal n">${concealOverview?'••••••':ils(EST.total)}</div>
     <div class="estDelta"><bdi class="n ${cls(d)}">${concealOverview?'••••':signedBy(d,ils)} · ${pct(pc,2)}</bdi> מהעדכון של <bdi class="n">${dshort(EST.date)}</bdi></div>
+    <details class="estMore"><summary>פירוט לפי חשבון</summary>${EST.rows.map(r=>{const dd=r.now-r.was;
+      return `<div class="estRow" style="--brand:${acol(r.a.color)}">${accountIcon(r.a)}<span class="estNm"><b>${esc(r.a.short||r.a.name)}</b><small>${esc(r.note)}</small></span><span class="estAmt"><bdi class="n">${concealOverview?'••••':ils(r.now)}</bdi><small class="n ${cls(dd)}">${Math.abs(dd)<1?'ללא שינוי':concealOverview?'••••':signedBy(dd,ils)}</small></span></div>`}).join('')}</details>
     <div class="estNote">${notes.join(' · ')}. הערכה בלבד, לא נשמרת בעדכונים.</div>
   </div></section>`;
 }
