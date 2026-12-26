@@ -467,7 +467,7 @@ svg.pxchart .pxknob{stroke:var(--surface);stroke-width:2;vector-effect:non-scali
 .ranges{display:flex;gap:3px;padding:3px;background:var(--fill);border-radius:28px}
 .ranges button{position:relative;flex:1;font-size:.83rem;min-height:36px;border-radius:24px;font-weight:600}
 .ranges button:before{content:'';position:absolute;inset:-4px 0}
-.ranges button[aria-pressed=true]{background:var(--surface);box-shadow:0 1px 5px #0002;color:var(--tink)}
+.ranges button[aria-pressed=true]{background:var(--tint);box-shadow:0 1px 5px #0a84ff40;color:#fff}
 .wallet{margin-top:24px}
 .walletRow.row{grid-template-columns:38px minmax(0,1fr) minmax(0,15%) auto;gap:10px;padding:14px;min-height:76px}
 .walletRow.row:before{inset-inline-start:62px}
@@ -518,7 +518,7 @@ svg.pxchart .pxknob{stroke:var(--surface);stroke-width:2;vector-effect:non-scali
 .walletRow .val .roll{font-size:min(1rem,4vw)}
 .walletRow .val b .dig b{font-size:inherit}
 @media(prefers-color-scheme:dark){
- .ranges button[aria-pressed=true]{background:#434347;color:white}
+ .ranges button[aria-pressed=true]{background:var(--tint);color:#fff}
  .ranges{background:#1c1c1e}
 }
 @supports not ((backdrop-filter:blur(5px)) or (-webkit-backdrop-filter:blur(5px))){
@@ -845,9 +845,12 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 #tabbar>div,.ranges{touch-action:pan-y}
 #tabbar>div.scrubbing button.hover{color:var(--tink)}
 #tabbar>div.scrubbing button:not(.hover){color:var(--tabink,var(--muted))}
-.ranges.scrubbing button.hover{background:var(--surface);box-shadow:0 1px 5px #0002;color:var(--tink)}
+.ranges.scrubbing button.hover{background:var(--tint);box-shadow:0 1px 5px #0a84ff40;color:#fff}
 .ranges.scrubbing button.dim{background:transparent;box-shadow:none;color:inherit}
-@media (prefers-color-scheme:dark){.ranges.scrubbing button.hover{background:#434347;color:#fff}}
+
+
+.stackTop{padding-bottom:4px}
+.stackTop+.walletRow:before{display:none}
 </style>
 </head>
 <body>
@@ -1180,7 +1183,8 @@ function lineChart(pts,color,o={}){
     if(x(pts.length-1)-x(lab[lab.length-1])<MINLBL)lab.pop();
     lab.push(pts.length-1);
   }
-  for(const i of lab)s+=`<text x="${x(i)}" y="${H-7}" text-anchor="middle">${dshort(pts[i].d)}</text>`;
+  for(const i of lab){const last_=i===pts.length-1&&pts.length>1;
+    s+=`<text x="${last_?W-2:x(i)}" y="${H-7}" text-anchor="${last_?'end':'middle'}">${dshort(pts[i].d)}</text>`}
   s+=`<line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
   if(o.area&&pts.length>1){
     const id='wash'+(++washId);
@@ -1588,7 +1592,11 @@ function viewHome(){
   <div class="changeLine" aria-live="polite"></div>
   <div id="ch-total"></div><div class="ranges" role="group" aria-label="תקופת השינוי">
   ${PERIODS.map(([key,name])=>`<button data-range="${key}" aria-label="${key==='3'?'שלושה חודשים':key==='prev'?'מהעדכון הקודם':name}">${name}</button>`).join('')}</div></div>`;
-  h+=`<section class="wallet"><h2>החשבונות שלי <small class="countPill">${visAcc().length}</small></h2><div class="panel">`;
+  h+=`<section class="wallet"><h2>החשבונות שלי</h2><div class="panel">`;
+  /* the split between the accounts leads the list it describes */
+  const positive=visAcc().filter(a=>last.acc[a.id]>0);
+  const positiveTotal=positive.reduce((sum,a)=>sum+last.acc[a.id],0);
+  if(positive.length)h+=`<div class="pad stackTop"><div class="stack" role="img" aria-label="חלוקת היתרות החיוביות">${positive.map(a=>`<i style="flex:${100*last.acc[a.id]/positiveTotal} 0 0;background:${acol(a.color)}" title="${esc(a.name)}"></i>`).join('')}</div></div>`;
   for(const a of visAcc()){
     const v=cv(last.acc[a.id],n-1),d=base?v-cv(base.acc[a.id],start):0,c=acol(a.color);
     const trend=spark(sample.map(p=>cv(C[p.i].acc[a.id],p.i)),c);
@@ -1598,9 +1606,6 @@ function viewHome(){
     <span class="trend">${trend}</span><span class="val"><b ${overviewRoll("acc:"+a.id,v)}>${overviewAmount(v)}</b>
     ${base?`<span class="n ${cls(d)}" aria-label="שינוי בתקופה הנבחרת ${overviewDelta(d)}">${overviewDelta(d)}</span>`:''}</span></button>`;
   }
-  const positive=visAcc().filter(a=>last.acc[a.id]>0);
-  const positiveTotal=positive.reduce((sum,a)=>sum+last.acc[a.id],0);
-  if(positive.length)h+=`<div class="pad"><div class="stack" role="img" aria-label="חלוקת היתרות החיוביות">${positive.map(a=>`<i style="flex:${100*last.acc[a.id]/positiveTotal} 0 0;background:${acol(a.color)}" title="${esc(a.name)}"></i>`).join('')}</div></div>`;
   h+='</div>';
   if(visAcc().some(a=>portsOf(a.id).some(p=>p.hold)))h+='<button class="btn ghost spreadLink" data-act="spread"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z"/></svg>פיזור וחשיפה</button>';
   h+='</section>';
