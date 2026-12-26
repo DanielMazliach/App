@@ -851,6 +851,21 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 
 .stackTop{padding-bottom:4px}
 .stackTop+.walletRow:before{display:none}
+
+/* estimated value today: a quiet button, then a card of its own under the chart */
+.estWrap{margin:6px 16px 4px}
+.estBtn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:22px;background:var(--pill);color:var(--tink);font:600 .94rem var(--txt);cursor:pointer}
+.estBtn:disabled{opacity:.7}
+.estBtn svg,.estBtns svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.estErr{margin:8px 4px 0;font-size:.8rem;color:var(--down);text-align:center}
+.estCard{background:var(--surface);border-radius:22px;padding:14px 16px 15px;box-shadow:inset 0 0 0 1px rgba(30,45,60,.06),0 2px 9px rgba(20,30,55,.04);border:1.5px dashed color-mix(in srgb,var(--tint) 45%,transparent)}
+.estHead{display:flex;align-items:center;justify-content:space-between;color:var(--tink);font-weight:700;font-size:.85rem}
+.estBtns{display:flex;gap:4px}
+.estBtns button{width:32px;height:32px;border:0;border-radius:50%;background:var(--pill);color:var(--tink);display:grid;place-items:center;cursor:pointer}
+.estVal{font-family:var(--num);font-size:min(2rem,8.4vw);font-weight:700;letter-spacing:-.03em;margin-top:6px;direction:ltr;text-align:right}
+.estDelta{font-size:.85rem;color:var(--muted);margin-top:2px}
+.estDelta .n{font-weight:600}
+.estNote{font-size:.74rem;color:var(--muted);margin-top:8px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -1592,6 +1607,7 @@ function viewHome(){
   <div class="changeLine" aria-live="polite"></div>
   <div id="ch-total"></div><div class="ranges" role="group" aria-label="תקופת השינוי">
   ${PERIODS.map(([key,name])=>`<button data-range="${key}" aria-label="${key==='3'?'שלושה חודשים':key==='prev'?'מהעדכון הקודם':name}">${name}</button>`).join('')}</div></div>`;
+  if(!PRIV())h+=estHTML(C[n-1]);
   h+=`<section class="wallet"><h2>החשבונות שלי</h2><div class="panel">`;
   /* the split between the accounts leads the list it describes */
   const positive=visAcc().filter(a=>last.acc[a.id]>0);
@@ -1614,6 +1630,7 @@ function viewHome(){
   root.innerHTML=h;
   if(!concealOverview)paintRolls();
   drawOverview(root,points);
+  wireEst(root);
   root.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
     if(overviewRange===b.dataset.range)return;
     overviewRange=b.dataset.range;pageCache={};viewHome();
@@ -2543,6 +2560,96 @@ function priceBlock(x,accId){
     ${lineChart(pts,col,{h:150,label:'מחיר '+x.name,anim:true})}
   </div>
   <p class="hint"><span class="n">${pts.length}</span> צילומים, מ-${dlong(pts[0].d)} עד ${dlong(pts[pts.length-1].d)}. הגרף נבנה מהקבצים שהעלית, ולא ממקור חיצוני.</p></section>`;
+}
+
+/* ---------- estimated value today ----------
+   What the money is likely worth now, from the holdings in the latest file of each account and
+   today's prices. It is shown on its own card and never saved: the updates stay exactly what
+   was entered. Only ticker symbols leave the phone, to the price source; no amount, no account.
+   A holding with a US ticker is priced again; any dollar holding is valued at today's rate;
+   everything else keeps its value from the last update. */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let EST=null,estBusy=false,estErr='';
+const EST_FRESH=15*60*1000;
+const isUsd=c=>/דולר|usd|\$/i.test(String(c||''));
+async function quoteNow(sym){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),9000);
+  try{const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(sym)+'&token='+encodeURIComponent(S.fh),{signal:ctl.signal});
+    if(r.status===401)throw new Error('key');
+    if(r.status===429)throw new Error('rate');
+    if(!r.ok)return 0;
+    const j=await r.json();return j&&j.c>0?j.c:0;
+  }catch(e){if(e.message==='key'||e.message==='rate')throw e;return 0}finally{clearTimeout(t)}
+}
+async function runEstimate(){
+  const U=sorted(),n=U.length;if(!n)return;
+  const lastU=U[n-1],last=calc(lastU);
+  const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  let rate=lastU.rate||0,rateSrc='של העדכון האחרון';
+  try{const r=await fetchRate(today);rate=r.rate;rateSrc='היום'}catch(e){}
+  /* the latest file of every account that has one */
+  const snaps=[];
+  for(const a of visAcc()){const ps=portsOf(a.id).filter(p=>p.hold&&p.hold.length);if(ps.length)snaps.push({a,snap:ps[ps.length-1]})}
+  const syms=new Set();
+  snaps.forEach(({snap})=>snap.hold.forEach(h=>{if(!h.cash&&isUsd(h.cur)){const t=tickOf(h);if(t)syms.add(t)}}));
+  const px={};const list=[...syms];
+  if(list.length&&S.fh){
+    /* a few at a time: the free plan allows about a call a second, in short bursts */
+    for(let i=0;i<list.length;i+=6){
+      const part=list.slice(i,i+6);
+      const got=await Promise.all(part.map(t=>quoteNow(t).catch(e=>{if(e.message==='key')throw e;return 0})));
+      part.forEach((t,k)=>{if(got[k])px[t]=got[k]});
+      if(i+6<list.length)await sleep(1100);
+    }
+  }
+  const acc={...last.acc};let priced=0,holdN=0,pricedV=0,holdV=0;
+  for(const {a,snap} of snaps){
+    let delta=0;
+    for(const h of snap.hold){
+      holdN++;holdV+=h.v;
+      let nv=h.v;
+      if(isUsd(h.cur)&&h.vc>0){
+        const t=h.cash?'':tickOf(h),p=t&&px[t];
+        let vc=h.vc;
+        if(p){vc=h.qty>0?h.qty*p:(h.price>0?h.vc*p/h.price:h.vc);priced++;pricedV+=h.v}
+        if(rate>0)nv=vc*rate;
+      }
+      delta+=nv-h.v;
+    }
+    acc[a.id]=(acc[a.id]||0)+delta;
+  }
+  const total=visAcc().reduce((s_,a)=>s_+(acc[a.id]||0),0);
+  EST={at:Date.now(),total,base:last.total,date:lastU.date,acc,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!S.fh,usd:list.length};
+}
+function estHTML(lastC){
+  const fresh=EST&&Date.now()-EST.at<EST_FRESH&&EST.base===lastC.total;
+  if(!fresh){
+    return `<section class="estWrap"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+      <span>${estBusy?'מחשב לפי מחירי היום…':'סך ההון המשוער להיום'}</span></button>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
+  }
+  const d=EST.total-EST.base,pc=EST.base?d/EST.base:0;
+  const cover=EST.holdV?Math.round(EST.pricedV/EST.holdV*100):0;
+  const notes=[];
+  if(EST.usd&&!EST.hasKey)notes.push('למחירי מניות צריך מפתח Finnhub בהגדרות');
+  else if(EST.holdN)notes.push(`מחירי היום ל־<bdi class="n">${EST.priced}</bdi> מתוך <bdi class="n">${EST.holdN}</bdi> ניירות (<bdi class="n">${cover}%</bdi> מהשווי שלהם)`);
+  if(EST.rate)notes.push(`שער דולר <bdi class="n">${EST.rate.toFixed(3)}</bdi> ${EST.rateSrc}`);
+  return `<section class="estWrap"><div class="estCard">
+    <div class="estHead"><span>משוער להיום</span><span class="estBtns">
+      <button type="button" data-est="run" aria-label="חישוב מחדש"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4"/></svg></button>
+      <button type="button" data-est="close" aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></span></div>
+    <div class="estVal n">${concealOverview?'••••••':ils(EST.total)}</div>
+    <div class="estDelta"><bdi class="n ${cls(d)}">${concealOverview?'••••':signedBy(d,ils)} · ${pct(pc,2)}</bdi> מהעדכון של <bdi class="n">${dshort(EST.date)}</bdi></div>
+    <div class="estNote">${notes.join(' · ')}. הערכה בלבד, לא נשמרת בעדכונים.</div>
+  </div></section>`;
+}
+function wireEst(root){
+  root.querySelectorAll('[data-est]').forEach(b=>b.onclick=async()=>{
+    if(b.dataset.est==='close'){EST=null;estErr='';pageCache={};viewHome();return}
+    if(estBusy)return;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
+    try{await runEstimate()}catch(e){estErr=e.message==='key'?'מפתח Finnhub נדחה. אפשר לבדוק אותו בהגדרות ← מפתחות API.':e.message==='rate'?'יותר מדי בקשות לשירות המחירים. נסו שוב בעוד דקה.':'לא הצלחתי לחשב כרגע. בדקו את החיבור ונסו שוב.'}
+    estBusy=false;pageCache={};if(tab==='home'&&!stack.length)viewHome();
+  });
 }
 
 /* ---------- analyst consensus ----------
