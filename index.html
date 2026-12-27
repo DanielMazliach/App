@@ -899,7 +899,7 @@ const cleanFields=l=>(Array.isArray(l)?l:[]).filter(f=>Array.isArray(f)&&SAFEID.
 /* ids and keys become attribute values and object keys all over the page, so a backup may only
    use the shape the app itself makes: letters, digits, _ and -. anything else is dropped. */
 const SAFEID=/^[A-Za-z0-9_-]{1,40}$/;
-function setConfig(list){const ok=[];for(const a of Array.isArray(list)?list:[]){if(!a||!SAFEID.test(String(a.id))||!Array.isArray(a.fields))continue;ok.push({id:String(a.id),name:String(a.name||a.id),short:String(a.short||a.name||a.id),color:/^#[0-9a-f]{6}$/i.test(a.color)?a.color:'#44566A',cur:a.cur==='USD'?'USD':'ILS',fields:cleanFields(a.fields),
+function setConfig(list){invalidateData();const ok=[];for(const a of Array.isArray(list)?list:[]){if(!a||!SAFEID.test(String(a.id))||!Array.isArray(a.fields))continue;ok.push({id:String(a.id),name:String(a.name||a.id),short:String(a.short||a.name||a.id),color:/^#[0-9a-f]{6}$/i.test(a.color)?a.color:'#44566A',cur:a.cur==='USD'?'USD':'ILS',fields:cleanFields(a.fields),
   /* components switched off: their keys, so switching one back on reuses the key its history sits under */
   gone:cleanFields(a.gone)})}ACCOUNTS=ok;FIELDS=ok.flatMap(a=>a.fields.map(f=>f[0]))}
 const KEY='ft.data.v1', META='ft.meta.v1';
@@ -932,9 +932,19 @@ function calcAt(u,raw){
   for(const a of ACCOUNTS){const q=raw?1:facOf(a.id);let s=0;for(const [k] of a.fields){const m=a.cur==='USD'?num(u.rate):1;const v=num(u.vals[k])*m*q;s+=v;if(a.cur==='USD'){r.usd+=num(u.vals[k])*q;r.usdAcc[a.id]=(r.usdAcc[a.id]||0)+num(u.vals[k])*q}}r.acc[a.id]=s;r.total+=s}
   return r;
 }
-const calc=u=>calcAt(u,false);     /* what the screen shows */
+function calc(u){
+  if(!S.updates.length||!u.date)return calcAt(u,false);
+  let c=calcMemo.get(u);
+  if(!c){c=calcAt(u,false);calcMemo.set(u,c)}
+  return c;
+}
 const calcRaw=u=>calcAt(u,true);   /* what leaves the app */
-const sorted=()=>[...S.updates].sort((a,b)=>a.date<b.date?-1:1);
+function sorted(){
+  if(sortedSource!==S.updates||ordered.length!==S.updates.length){
+    sortedSource=S.updates;ordered=S.updates.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  }
+  return ordered.slice();
+}
 
 /* ---------- colour ----------
    account colours are chosen by the person, so some of them are too dark to read on a dark
@@ -1019,21 +1029,100 @@ async function deriveKey(pass,salt){
 function readRaw(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
 function meta(){try{return JSON.parse(localStorage.getItem(META)||'{}')}catch(e){return {}}}
 function setMeta(p){try{localStorage.setItem(META,JSON.stringify({...meta(),...p}))}catch(e){}}
-let saveChain=Promise.resolve(),plainOK=false;
+let saveChain=Promise.resolve(),plainOK=false,writing=false;
+let sortedSource,ordered=[],calcMemo=new WeakMap();
+function invalidateData(){
+  ordered=[];sortedSource=null;calcMemo=new WeakMap();invalidateEstimate();
+}
 function save(){
-  /* while the app is locked the key is gone and memory has been emptied. anything still in flight
-     (a refresh that lands late) must not write that empty state over the encrypted store. the
-     only plaintext write over an encrypted one is removing the lock, which says so explicitly. */
-  if(!cryptoKey&&!plainOK){const r=readRaw();if(r&&r.enc)return saveChain}
+  const key=cryptoKey,info=encMeta;
+  if(!key&&!plainOK&&(encMeta||document.querySelector('.lock')||(readRaw()||{}).enc))return Promise.resolve(false);
+  let plain;try{plain=JSON.stringify({v:4,accounts:ACCOUNTS,...S})}catch(e){toast('לא ניתן להכין את הנתונים לשמירה');return Promise.resolve(false)}
   saveChain=saveChain.then(async()=>{
-    const plain=JSON.stringify({v:4,accounts:ACCOUNTS,updates:S.updates,ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec});
-    let out;
-    if(cryptoKey){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cryptoKey,new TextEncoder().encode(plain));out={enc:1,salt:encMeta.salt,iv:b64(iv),ct:b64(ct)};if(encMeta.pinLen)out.pinLen=encMeta.pinLen}
-    else out={enc:0,data:JSON.parse(plain)};
-    localStorage.setItem(KEY,JSON.stringify(out));
-  }).catch(e=>toast('השמירה נכשלה: '+e.message));
+    let data;
+    if(key){
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));
+      data=JSON.stringify({enc:1,salt:info.salt,iv:b64(iv),ct:b64(ct),pinLen:info.pinLen});
+    }else data='{"enc":0,"data":'+plain+'}';
+    localStorage.setItem(KEY,data);
+    return true;
+  }).catch(e=>{toast('השמירה נכשלה. בדקו מקום פנוי ונסו שוב. '+e.message);return false});
   return saveChain;
 }
+// Stage edits on a copy. Keep the original available for rollback until storage acknowledges the write.
+async function commitEdit(change,count=true){
+  if(writing)return false;
+  const before=S,accounts=ACCOUNTS;
+  writing=true;document.body.setAttribute('inert','');
+  try{
+    S={...S,updates:S.updates.slice(),ports:{...S.ports}};
+    for(const k of ['plink','ptype','pmask','cmpx','tick','rec'])S[k]={...S[k]};
+    const draft=S;let draftSaved=false;
+    try{
+      change();invalidateData();
+      if(!await save()||S!==draft)return false;
+      draftSaved=true;if(count)setMeta({edits:(Number(meta().edits)||0)+1});
+      return true;
+    }catch(e){toast('לא ניתן להשלים את השינוי');return false}
+    finally{if(S===draft&&!draftSaved){S=before;setConfig(accounts);invalidateData()}}
+  }finally{writing=false;document.body.removeAttribute('inert')}
+}
+async function removeUpdate(date){
+  return commitEdit(()=>{
+    S.updates=S.updates.filter(x=>x.date!==date);
+    for(const id of Object.keys(S.ports)){
+      S.ports[id]=S.ports[id].filter(p=>p.date!==date);
+      if(!S.ports[id].length)delete S.ports[id];
+    }
+  });
+}
+const backupDue=()=>!PRIV()&&S.updates.length&&Number(meta().edits)>=5;
+function storageLabel(){
+  try{
+    const bytes=new Blob([localStorage.getItem(KEY)||'']).size;
+    return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':Math.ceil(bytes/1024)+' KB';
+  }catch(e){return '—'}
+}
+const validDay=d=>typeof d==='string'&&ISODAY.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+function validateBackup(j){
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const id=x=>typeof x==='string'&&SAFEID.test(x)&&!(x in Object.prototype);
+  const check=v=>{if(!v)throw Error('invalid backup')};
+  const unique=(a,key)=>new Set(a.map(x=>x[key])).size===a.length;
+  check(obj(j)&&(!j.app||j.app==='finance-tracker')&&(!('v' in j)||[1,2,3,4].includes(j.v)));
+  check(Array.isArray(j.updates)&&j.updates.length&&unique(j.updates,'date'));
+  const accounts=j.accounts===undefined?ACCOUNTS:j.accounts;
+  check(Array.isArray(accounts)&&accounts.length&&unique(accounts,'id'));
+  const keys=new Map();
+  for(const a of accounts){
+    check(id(a.id)&&Array.isArray(a.fields)&&a.fields.length&&(!a.cur||['ILS','USD'].includes(a.cur)));
+    for(const f of [...a.fields,...(a.gone||[])]){
+      check(Array.isArray(f)&&id(f[0])&&!keys.has(f[0]));keys.set(f[0],a.id);
+    }
+  }
+  for(const a of ACCOUNTS)for(const [k] of [...a.fields,...a.gone])check(!keys.has(k)||keys.get(k)===a.id);
+  const active=new Set(accounts.flatMap(a=>[...a.fields,...(a.gone||[])].map(f=>f[0])));
+  let recognized=false;
+  for(const u of j.updates){
+    check(validDay(u.date)&&obj(u.vals)&&Object.keys(u.vals).length);
+    for(const [k,v] of Object.entries(u.vals)){
+      check(id(k)&&Number.isFinite(v));if(active.has(k))recognized=true;
+    }
+    check(u.rate==null||Number.isFinite(u.rate)&&u.rate>=0);
+    if(accounts.some(a=>a.cur==='USD'&&a.fields.some(([k])=>u.vals[k])))check(u.rate>0);
+  }
+  check(recognized);
+  for(const k of ['ports','ptype','plink','pmask','cmpx','tick','rec'])if(k in j)check(obj(j[k]));
+  for(const [k,ps] of Object.entries(j.ports||{})){
+    check(id(k)&&accounts.some(a=>a.id===k)&&Array.isArray(ps)&&unique(ps,'date'));
+    for(const p of ps){
+      check(validDay(p.date)&&(Array.isArray(p.hold)||obj(p.sum)&&Number.isFinite(p.sum.total)));
+      if(p.hold)for(const h of p.hold)check(h.id&&Number.isFinite(h.v)&&['vc','price','qty'].every(f=>h[f]==null||Number.isFinite(h[f])));
+    }
+  }
+}
+
 /* iOS keeps a home-screen app alive, so a code checked only at cold start would almost never be asked for */
 const LOCK_AFTER=120000;      // ask again once the app has been away this long
 let hiddenAt=0,coverEl=null;
@@ -1044,9 +1133,9 @@ function cover(on){
 function lockNow(){
   cover(false);
   if(!cryptoKey||document.querySelector('.lock'))return;
-  cryptoKey=null;                       // the key leaves memory until the code is re-entered
+  quoteMemo.clear();if(historyObserver)historyObserver.disconnect();cryptoKey=null;                       // the key leaves memory until the code is re-entered
   closeAllLayers();
-  S.updates=[];S.ports={};S.ptype={};S.plink={};S.priv=false;S.pmask={};S.cmpx={};S.fh='';S.td='';S.tick={};S.rec={};PX={};
+  S={...S};S.updates=[];S.ports={};S.ptype={};S.plink={};S.priv=false;S.pmask={};S.cmpx={};S.fh='';S.td='';S.tick={};S.rec={};PX={};
   setConfig([]);pageCache={};topText="";$("#topbar span").textContent="";for(const k in rollMem)delete rollMem[k];
   $('#tabbar').hidden=true;view.innerHTML='';
   lockScreen();
@@ -1460,7 +1549,7 @@ addEventListener('scroll',syncTop,{passive:true});
 const TABS=['home','updates','compare','settings'];
 const VIEWS={home:viewHome,updates:viewUpdates,compare:viewCompare,settings:viewSettings};
 /* build a page into a node of our own, with every wiring step standing down */
-let pageCache={};
+let pageCache={},historyObserver=null;
 function warmPages(){
   const i=TABS.indexOf(tab);if(i<0)return;
   for(const t of [TABS[i-1],TABS[i+1]])if(t&&!pageCache[t]){try{pageCache[t]=buildPage(t)}catch(e){}}
@@ -1474,6 +1563,7 @@ function buildPage(t){
   return node;
 }
 function render(){
+  if(historyObserver){historyObserver.disconnect();historyObserver=null}
   const dock=$('#tabbar'),plus=dock.querySelector('.plus');
   dock.style.setProperty('--shift',(-100*TABS.indexOf(tab))+'%');
   plus.hidden=PRIV();
@@ -1636,7 +1726,7 @@ function viewHome(){
   if(visAcc().some(a=>portsOf(a.id).some(p=>p.hold)))h+='<button class="btn ghost spreadLink" data-act="spread"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z"/></svg>פיזור וחשיפה</button>';
   h+='</section>';
   const m=meta(),days=m.lastBackup?Math.floor((Date.now()-m.lastBackup)/864e5):null;
-  if(!PRIV()&&(days===null||days>30))h+=`<div class="note"><span>${days===null?'עוד לא נשמר גיבוי.':'עברו '+days+' ימים מהגיבוי האחרון.'} הנתונים קיימים רק במכשיר הזה.</span><button data-act="backup">גיבוי עכשיו</button></div>`;
+  if(!PRIV()&&(backupDue()||days===null||days>=30))h+=`<div class="note"><span>${backupDue()?m.edits+' שינויים מאז הגיבוי האחרון.':days===null?'עוד לא נשמר גיבוי.':'עברו '+days+' ימים מהגיבוי האחרון.'} הנתונים קיימים רק במכשיר הזה.</span><button data-act="backup">גיבוי עכשיו</button></div>`;
   root.innerHTML=h;
   if(!concealOverview)paintRolls();
   drawOverview(root,points);
@@ -1651,6 +1741,12 @@ function viewHome(){
   eye.onclick=()=>{
     concealOverview=!concealOverview;
     pageCache={};
+    const card=root.querySelector('.estWrap');
+    if(card){
+      const expanded=!!card.querySelector('details[open]');
+      card.outerHTML=estHTML(last);wireEst(root);
+      const details=root.querySelector('.estMore');if(details)details.open=expanded;
+    }
     eye.innerHTML=concealOverview?PMARK:eyeIcon;
     eye.setAttribute('aria-label',concealOverview?'הצגת סכומים בסקירה':'הסתרת סכומים בסקירה');
     const replaceMoney=(node,v)=>{
@@ -1682,7 +1778,7 @@ function viewHome(){
   const tb=root.querySelector('.total');
   if(firstRate)tb.onclick=()=>{heroUsd=!heroUsd;pageCache={};
     if(calm())return viewHome();
-    tb.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-8px) scale(.97)'}],{duration:140,easing:'ease-in'}).onfinish=()=>{viewHome();
+    tb.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-8px) scale(.97)'}],{duration:140,easing:'ease-in'}).onfinish=()=>{if(tab!=="home"||!tb.isConnected||view!==root)return;viewHome();
       const nt=view.querySelector('.total');if(nt)nt.animate([{opacity:0,transform:'translateY(8px) scale(.97)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.32,.72,0,1)'})}};
   setTop(overviewAmount(tot),true);
 }
@@ -1786,8 +1882,8 @@ function viewUpdates(){
   const peakTag=i=>peak[i]?'<span class="peakTag">שיא חדש</span>':'';
   /* each month's change: from the last update of the month before it to its own last update */
   const endOf=new Map();U.forEach((u,i)=>endOf.set(u.date.slice(0,7),i));
-  const mKeys=[...endOf.keys()];
-  const monthSum=key=>{const j=mKeys.indexOf(key),i=endOf.get(key),pi=j>0?endOf.get(mKeys[j-1]):0;if(i===pi)return '';
+  const mKeys=[...endOf.keys()],monthIndex=new Map(mKeys.map((k,i)=>[k,i]));
+  const monthSum=key=>{const j=monthIndex.get(key),i=endOf.get(key),pi=j>0?endOf.get(mKeys[j-1]):0;if(i===pi)return '';
     const d=tot[i]-tot[pi];return `<span class="monthSum n ${cls(d)}">${signedBy(d,ils)}${tot[pi]?' · '+pct(d/tot[pi],1):''}</span>`};
   const edit=i=>PRIV()?'':` type="button" data-edit="${U[i].date}"`;
   const rate=u=>u.rate?u.rate.toFixed(3):'—';
@@ -1804,18 +1900,21 @@ function viewUpdates(){
       <span class="entryDiff">${change(last)}${last?'<small>מהעדכון הקודם</small>':''}</span>
       <span class="entryFoot"><span>שער דולר בעדכון <bdi class="n">${rate(U[last])}</bdi></span>${PRIV()?'':'<strong>עריכה ‹</strong>'}</span>
     </${tag}>
-    <div class="fxNow"><span>שער דולר נוכחי</span><b class="n" id="liverate">—</b></div>`;
+    <div class="fxNow"><span>שער דולר אחרון</span><b class="n" id="liverate">—</b></div>`;
   const months=[...new Set(U.slice(0,last).map(u=>u.date.slice(0,7)))].reverse();
   if(months.length>1)h+=`<div class="monthPicker"><label for="historyMonth">היסטוריית עדכונים</label><select id="historyMonth"><option value="">מעבר לחודש</option>${months.map(key=>`<option value="${key}">${monthNames[Number(key.slice(5))-1]||key.slice(5)} ${key.slice(0,4)}</option>`).join('')}</select></div>`;
-  let month='';
-  for(let i=last-1;i>=0;i--){
+  let next=last-1;
+  function chunk(){
+  let month='',h='',limit=next-39;
+  for(let i=next;i>=0;i--){
     const u=U[i],key=u.date.slice(0,7),[y,m,d]=u.date.split('-');
     if(month!==key){
+      if(month&&i<limit)break;
       if(month)h+='</div></section>';
       month=key;
       h+=`<section id="history-${key}"><h2 class="monthHead"><span>${monthNames[+m-1]||m} ${y}</span>${monthSum(key)}</h2><div class="panel timeline">`;
     }
-    const dd=i?tot[i]-tot[i-1]:0;
+    next=i-1;const dd=i?tot[i]-tot[i-1]:0;
     h+=`<div class="swipeRow${PRIV()?' still':''}" data-date="${u.date}">${PRIV()?'':`<div class="swipeAct"><button type="button" class="sEdit" data-sedit="${u.date}">עריכה</button><button type="button" class="sDel" data-sdel="${u.date}">מחיקה</button></div>`}<${tag} class="historyRow${peak[i]?' isPeak':''}"${edit(i)}>
       <span class="tl ${!i?'flat':dd>0.5?'up':dd<-0.5?'down':'flat'}" aria-hidden="true"><i></i></span>
       <span class="entryDate"><bdi class="n">${dlong(u.date)}</bdi><small>דולר <bdi class="n">${rate(u)}</bdi>${peakTag(i)}</small></span>
@@ -1824,15 +1923,34 @@ function viewUpdates(){
     </${tag}></div>`;
   }
   if(month)h+='</div></section>';
-  view.innerHTML=h+'</div>';
-  const picker=view.querySelector('#historyMonth');
-  if(picker&&!offscreen)picker.onchange=()=>{
-    if(!picker.value)return;
-    byId('history-'+picker.value).scrollIntoView({block:'start',behavior:calm()?'auto':'smooth'});
+  return h;
+  }
+  view.innerHTML=h+'<div class="historyList">'+chunk()+'</div><button class="btn ghost" id="older" '+(next<0?'hidden':'')+'>הצגת עדכונים קודמים</button></div>';
+  if(offscreen)return;
+  const root=view.querySelector('.history'),list=root.querySelector('.historyList'),more=root.querySelector('#older');
+  const picker=root.querySelector('#historyMonth');
+  const append=()=>{
+    if(next<0)return;
+    list.insertAdjacentHTML('beforeend',chunk());
+    if(next<0){more.hidden=true;if(historyObserver)historyObserver.disconnect()}
+  };
+  more.onclick=append;
+  if(next>=0&&window.IntersectionObserver){
+    historyObserver=new IntersectionObserver(entries=>{
+      if(more.isConnected&&entries.some(x=>x.isIntersecting))append();
+    },{rootMargin:'300px'});
+    historyObserver.observe(more);
+  }
+  if(picker)picker.onchange=()=>{
+    const key=picker.value;if(!key)return;
+    while(next>=0&&next>=endOf.get(key))append();
+    const dest=byId('history-'+key);
+    if(dest)dest.scrollIntoView({block:'start',behavior:calm()?'auto':'smooth'});
     picker.value='';
   };
   showLiveRate('#liverate');
-  if(!offscreen&&!PRIV())wireSwipeRows(view);
+  if(!PRIV())wireSwipeRows(root);
+
 }
 
 /* a history row slides to the right to show its actions, as a list in iOS does in Hebrew.
@@ -1843,22 +1961,26 @@ function wireSwipeRows(root){
     r.style.transition=anim&&!calm()?'transform .34s cubic-bezier(.32,.72,0,1)':'none';r.style.transform=x?`translate3d(${x}px,0,0)`:'';row.classList.toggle('opened',x>0);
     r.style.willChange=anim&&!x?'':'transform';if(anim&&!x)setTimeout(()=>{if(!row.classList.contains('opened'))r.style.willChange=''},360)};
   const closeOpen=()=>{if(open){setX(open,0,true);open=null}};
-  root.querySelectorAll('.swipeRow').forEach(row=>{
-    const r=row.querySelector('.historyRow');let sx=0,sy=0,x0=0,axis=null,moved=false;
-    row.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;axis=null;moved=false;x0=row===open?AW:0;if(open&&open!==row)closeOpen()},{passive:true});
-    row.addEventListener('touchmove',e=>{const t=e.touches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  let row,sx=0,sy=0,x0=0,axis=null,moved=false;
+    root.addEventListener('touchstart',e=>{row=e.target.closest('.swipeRow');moved=false;if(!row){closeOpen();return}const t=e.touches[0];sx=t.clientX;sy=t.clientY;axis=null;moved=false;x0=row===open?AW:0;if(open&&open!==row)closeOpen()},{passive:true});
+    root.addEventListener('touchmove',e=>{if(!row)return;const t=e.touches[0],dx=t.clientX-sx,dy=t.clientY-sy;
       if(!axis){if(Math.hypot(dx,dy)<8)return;axis=Math.abs(dx)>Math.abs(dy)*1.2?'x':'y'}
       if(axis!=='x')return;e.preventDefault();moved=true;
       let x=x0+dx;if(x<0)x=0;if(x>AW)x=AW+(x-AW)*.25;setX(row,x,false)},{passive:false});
-    row.addEventListener('touchend',e=>{if(axis!=='x')return;const t=e.changedTouches[0],x=x0+t.clientX-sx;
+    root.addEventListener('touchend',e=>{if(!row)return;if(axis!=='x')return;const t=e.changedTouches[0],x=x0+t.clientX-sx;
       if(x>AW/2){setX(row,AW,true);open=row}else{setX(row,0,true);if(open===row)open=null}});
     /* while a row is open, a tap on it closes it instead of opening the form */
-    r.addEventListener('click',e=>{if(moved||row.classList.contains('opened')){e.stopImmediatePropagation();e.preventDefault();moved=false;closeOpen()}},true);
-  });
-  root.querySelectorAll('[data-sedit]').forEach(b=>b.onclick=()=>{closeOpen();openForm(b.dataset.sedit)});
-  root.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{const d=b.dataset.sdel;
-    if(!confirm('למחוק את העדכון מ-'+dlong(d)+'? אי אפשר לבטל את זה.')){closeOpen();return}
-    S.updates=S.updates.filter(x=>x.date!==d);open=null;render();save();toast('העדכון נמחק')});
+  root.addEventListener('touchcancel',()=>{if(row)setX(row,x0,true);row=null;moved=false});
+  root.addEventListener('click',async e=>{
+    const item=e.target.closest('.historyRow');
+    if(item&&(moved||item.closest('.swipeRow').classList.contains('opened'))){
+      e.stopPropagation();e.preventDefault();moved=false;closeOpen();return
+    }
+    const b=e.target.closest('[data-sedit],[data-sdel]');if(!b)return;
+    if(b.dataset.sedit){closeOpen();openForm(b.dataset.sedit);return}
+    const d=b.dataset.sdel;
+    if(!confirm('למחוק את העדכון וקובצי האחזקות מ-'+dlong(d)+'? אי אפשר לבטל את זה.')){closeOpen();return}
+    if(!await removeUpdate(d))return;open=null;render();toast('העדכון נמחק')});
 }
 
 /* a short check in the middle of the screen when an update is saved */
@@ -1918,7 +2040,7 @@ function openForm(date,pre){
   showLiveRate('#liverate2');
   let rateTouched=!!f.rate;
   const rateInput=$('#f-rate');
-  if(rateInput)rateInput.addEventListener('input',()=>{rateTouched=true});
+  if(rateInput)rateInput.addEventListener('input',()=>{rateTouched=true;++rateSeq});
   let rateSeq=0;
   const pullRate=async force=>{
     const d=$('#f-date').value,hint=$('#ratehint');if(!rateInput||!d)return;
@@ -1926,7 +2048,7 @@ function openForm(date,pre){
     const my=++rateSeq;                              /* a slower answer for an older date is dropped */
     hint.innerHTML='מושך שער…';
     try{const r=await fetchRate(d);if(my!==rateSeq)return;rateInput.value=String(Math.round(r.rate*1e4)/1e4);rateTouched=false;
-      hint.innerHTML=`שער ${esc(r.src)} ל-<span class="n">${dlong(r.date||d)}</span> · שער נוכחי: <b id="liverate2" class="n">—</b>`;upd()}
+      hint.innerHTML=`שער ${esc(r.src)} ל-<span class="n">${dlong(r.date)||'תאריך לא ידוע'}</span> · שער אחרון: <b id="liverate2" class="n">—</b>`;upd()}
     catch(e){if(my!==rateSeq)return;hint.innerHTML='לא הצלחתי למשוך שער. הקלידו אותו ידנית · שער נוכחי: <b id="liverate2" class="n">—</b>'}
     showLiveRate('#liverate2');
   };
@@ -1977,19 +2099,26 @@ function openForm(date,pre){
     };
   }
   $('#fsave').onclick=async()=>{const u=read(),err=$('#ferr');let msg='';
-    const usdSum=ACCOUNTS.filter(a=>a.cur==='USD').flatMap(a=>a.fields).reduce((s,[k])=>s+u.vals[k],0);
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(u.date))msg='בחרו תאריך לעדכון.';
+
+    if(!validDay(u.date))msg='בחרו תאריך לעדכון.';
     else if(S.updates.some(x=>x.date===u.date&&(!editing||x.date!==editing.date)))msg='כבר קיים עדכון בתאריך הזה. בחרו תאריך אחר או ערכו את הקיים.';
-    else if(usdSum!==0&&!(u.rate>=2&&u.rate<=6))msg='יש יתרה בדולרים, אז צריך שער דולר בין 2 ל-6.';
-    else if(layer.querySelector('input[data-k]')&&[...layer.querySelectorAll('input[data-k]')].some(i=>i.value.trim()!==''&&!/^-?[\d,]*\.?\d*$/.test(i.value.trim())))msg='באחד השדות יש ערך שאינו מספר.';
+    else if(ACCOUNTS.some(a=>a.cur==='USD'&&a.fields.some(([k])=>u.vals[k]!==0))&&!(u.rate>=2&&u.rate<=6))msg='יש יתרה בדולרים, אז צריך שער דולר בין 2 ל-6.';
+    else if([...layer.querySelectorAll('#frm input[data-k],#f-rate')].some(i=>{
+      const s=i.value.trim();
+      if(!s)return i.id!=='f-rate'&&!!base&&!!base.vals[i.dataset.k];
+      return !/^-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(s)||!Number.isFinite(Number(s.replace(/,/g,'')));
+    }))msg='יש להזין סכום תקין. לאיפוס יתרה הקלידו 0.';
+    else if(!Number.isFinite(calcRaw(u).total))msg='הסכום גדול מדי.';
+    else if(u.rate<0)msg='שער הדולר חייב להיות חיובי.';
     if(msg){err.textContent=msg;err.hidden=false;layer.querySelector('.body').scrollTo({top:0,behavior:'smooth'});return}
+    if(!await commitEdit(()=>{
     if(editing){
       S.updates=S.updates.filter(x=>x.date!==editing.date);
       if(editing.date!==u.date)for(const id in S.ports){        /* the snapshot moves with the update */
         const list=S.ports[id];if(!list)continue;
         const i=list.findIndex(p=>p.date===editing.date);
         if(i<0)continue;
-        S.ports[id]=list.filter(p=>p.date!==u.date);
+        S.ports[id]=list.filter(p=>p.date!==u.date).map(p=>({...p}));
         const sn=S.ports[id].find(p=>p.date===editing.date);
         if(sn)sn.date=u.date;
         S.ports[id].sort((a,b)=>a.date<b.date?-1:1);
@@ -2002,25 +2131,29 @@ function openForm(date,pre){
       S.ports[id]=(S.ports[id]||[]).filter(p=>!ds.includes(p.date));
       if(!S.ports[id].length)delete S.ports[id];
     }
-    for(const id in attach)addSnapshot(id,u.date,attach[id]);closeLayer();tab='home';render();save();successHud(Object.keys(attach).length?'העדכון והאחזקות נשמרו':Object.keys(drop).length?'העדכון נשמר והאחזקות נמחקו':'העדכון נשמר')};
-  if(editing)$('#del').onclick=async()=>{if(!confirm('למחוק את העדכון מ-'+dlong(editing.date)+'?'))return;S.updates=S.updates.filter(x=>x.date!==editing.date);closeLayer();render();save();toast('העדכון נמחק')};
+    for(const id in attach)addSnapshot(id,u.date,attach[id]); 
+    })){err.hidden=false;err.textContent='לא נשמר. בדקו מקום פנוי ונסו שוב.';return}
+    closeLayer();tab='home';render();successHud(Object.keys(attach).length?'העדכון והאחזקות נשמרו':Object.keys(drop).length?'העדכון נשמר והאחזקות נמחקו':'העדכון נשמר')};
+  if(editing)$('#del').onclick=async()=>{if(!confirm('למחוק את העדכון וקובצי האחזקות מ-'+dlong(editing.date)+'?'))return;if(!await removeUpdate(editing.date))return;closeLayer();render();toast('העדכון נמחק')};
 }
 let liveRate=null,liveAt=0;
 async function showLiveRate(sel){
   if(offscreen)return;
   const el=$(sel);if(!el)return;
-  if(liveRate&&Date.now()-liveAt<3600000){el.textContent='₪'+liveRate.toFixed(3);el.classList.remove('flat');return}
+  if(showLiveRate.day===today()&&liveRate&&Date.now()-liveAt<900000){el.textContent='₪'+liveRate.toFixed(3)+(showLiveRate.date===today()?'':' · '+(dlong(showLiveRate.date)||'תאריך לא ידוע'));el.classList.remove('flat');return}
   el.textContent='…';
-  try{const r=await fetchRate(today());liveRate=r.rate;liveAt=Date.now();
-    const e2=$(sel);if(e2){e2.textContent='₪'+r.rate.toFixed(3);e2.classList.remove('flat')}}
+  try{const r=await fetchRate(today());liveRate=r.rate;liveAt=Date.now();showLiveRate.date=r.date;showLiveRate.day=today();
+    const e2=$(sel);if(e2){e2.textContent='₪'+r.rate.toFixed(3)+(r.date===today()?'':' · '+(dlong(r.date)||'תאריך לא ידוע'));e2.classList.remove('flat')}}
   catch(e){const e2=$(sel);if(e2)e2.textContent='לא זמין'}
 }
 function findRate(j){let found=null;(function walk(o,key){if(found!==null||o==null)return;if(typeof o==='number'){if(o>=2&&o<=6&&(/rate|ils|value/i.test(key||'')))found=o;return}if(typeof o==='object')for(const k in o)walk(o[k],k)})(j,'');return found}
-async function fetchRate(d){
+const rateMemo=new Map();
+function fetchRate(d){return cachedFetch(rateMemo,d,15*60*1000,()=>readRate(d))}
+async function readRate(d){
   const srcs=[[`https://api.frankfurter.dev/v2/rate/usd/ils?date=${d}&providers=boi`,'יציג (בנק ישראל)'],[`https://api.frankfurter.dev/v1/${d}?base=USD&symbols=ILS`,'אירופי (ECB)']];
-  for(const [url,src] of srcs){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),7000);const r=await fetch(url,{signal:ctl.signal});clearTimeout(t);if(!r.ok)continue;const j=await r.json();const rate=findRate(j);
+  for(const [url,src] of srcs){try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),7000);const r=await fetch(url,{signal:ctl.signal});if(!r.ok){clearTimeout(t);continue}const j=await r.json();clearTimeout(t);const rate=findRate(j);
     const dd=String((Array.isArray(j)?j[0]&&j[0].date:j.date)||'');
-    if(rate)return {rate,src,date:ISODAY.test(dd)?dd:d}}catch(e){}}
+    if(rate)return {rate,src,date:validDay(dd)?dd:''}}catch(e){}}
   throw new Error('no rate');
 }
 
@@ -2099,13 +2232,18 @@ function insightsHTML(U){
   /* the high point, and how far the last update is from it */
   let pk=0;tot.forEach((v,i)=>{if(v>=tot[pk])pk=i});
   const atPeak=pk===n-1;
-  /* change over a month and a year, from the update nearest that far back */
-  const pts=U.map((u,i)=>({d:u.date,i}));
-  const span=key=>{const r=overviewPoints(pts,key);return r.length>1?r[0].i:-1};
+  /* Require a real observation within 15 days of the prior anniversary. */
+  
+
   const chg=(i,label)=>{if(i<0)return {v:'<div class="insVal flat">—</div>',s:'אין עדיין עדכון מלפני '+label};
     const d=last-tot[i];return {v:`<div class="insVal n ${cls(d)}">${signedBy(d,ils)}</div>`,s:`<bdi class="n ${cls(d)}">${tot[i]?pct(d/tot[i],2):''}</bdi> · מ־<bdi class="n">${dshort(U[i].date)}</bdi>`}};
-  const y1=chg(span('12'),'שנה');
-  const full=Date.parse(U[n-1].date)-Date.parse(U[0].date)<330*864e5;
+  const end=new Date(U[n-1].date),y=end.getUTCFullYear()-1,m=end.getUTCMonth();
+  const target=Date.UTC(y,m,Math.min(end.getUTCDate(),new Date(Date.UTC(y,m+1,0)).getUTCDate()));
+  const full=Date.parse(U[0].date)>target;
+  let idx=0;
+  for(let i=1;i<n-1;i++)if(Math.abs(Date.parse(U[i].date)-target)<Math.abs(Date.parse(U[idx].date)-target))idx=i;
+  const annual=!full&&Math.abs(Date.parse(U[idx].date)-target)<=15*864e5;
+  const y1=chg(full?0:annual?idx:-1,'שנה');
   let h=`<section class="insights"><div class="insGrid">`;
   h+=insTile('peak','peak','שיא ההון',`<div class="insVal n">${ils(tot[pk])}</div>`,atPeak?'<b class="up">העדכון האחרון הוא השיא</b>':`נקבע ב־<bdi class="n">${dshort(U[pk].date)}</bdi>`);
 
@@ -2130,10 +2268,10 @@ function insightsHTML(U){
   return h+'</div></section>';
 }
 function instSplitHTML(U){
-  const C=U.map(calc),n=U.length;
+  const current=calc(U[U.length-1]);
   /* how the money splits between the institutions that hold it */
   const inst=new Map();
-  for(const a of visAcc()){const v=C[n-1].acc[a.id];if(v<=0)continue;const b=accountBrand(a);
+  for(const a of visAcc()){const v=current.acc[a.id];if(v<=0)continue;const b=accountBrand(a);
     const key=b?b.name:'acc:'+a.id;const e=inst.get(key)||{name:b?(INST_NAME[b.name]||b.name):(a.short||a.name),color:b?b.color:acol(a.color),a,v:0};e.v+=v;inst.set(key,e)}
   const list=[...inst.values()].sort((x,y)=>y.v-x.v),pos=list.reduce((s_,e)=>s_+e.v,0);
   if(list.length){
@@ -2308,11 +2446,11 @@ function openAccEditor(id){
     const del=L.el.querySelector('#ac-del');
     if(del)del.onclick=async()=>{
       if(!confirm('למחוק את החשבון? הסכומים שהוזנו עבורו יימחקו מכל העדכונים.'))return;
-      delete S.ports[a.id];delete S.plink[a.id];delete S.pmask[a.id];delete S.cmpx[a.id];
+      if(!await commitEdit(()=>{delete S.ports[a.id];delete S.plink[a.id];delete S.pmask[a.id];delete S.cmpx[a.id];
       const keys=[...a.fields,...a.gone].map(f=>f[0]);
-      for(const u of S.updates)for(const k of keys)delete u.vals[k];
+      S.updates=clean(S.updates);for(const u of S.updates)for(const k of keys)delete u.vals[k];
       setConfig(ACCOUNTS.filter(x=>x.id!==a.id));S.updates=clean(S.updates);
-      closeLayer();setTimeout(render,340);save();toast('החשבון נמחק');
+      }))return;closeLayer();setTimeout(render,340);toast('החשבון נמחק');
     };
     L.el.querySelector('#ac-save').onclick=async()=>{
       grab();
@@ -2325,7 +2463,7 @@ function openAccEditor(id){
         gone:d.rows.filter(r=>!r.on&&r.label&&S.updates.some(u=>u.vals&&r.key in u.vals)).map(r=>[r.key,r.label,r.type,!!r.trend])};
       const list=ACCOUNTS.slice();const i=list.findIndex(x=>x.id===d.id);
       if(i<0)list.push(rec);else list[i]=rec;
-      setConfig(list);
+      if(!await commitEdit(()=>{setConfig(list);
       /* the switch decides: off means off, even when the account had several fields mapped */
       if(!d.link||!on.some(r=>r.key===d.link)){S.plink[d.id]=[];delete S.ports[d.id]}
       else{
@@ -2334,7 +2472,7 @@ function openAccEditor(id){
         S.plink[d.id]=keep.length>1?keep:keep[0];
       }
       S.updates=clean(S.updates);
-      closeLayer();setTimeout(render,340);save();toast(i<0?'החשבון נוסף':'נשמר');
+      }))return;closeLayer();setTimeout(render,340);toast(i<0?'החשבון נוסף':'נשמר');
     };
   }
   paint();
@@ -2351,8 +2489,8 @@ function openPrivCfg(){
   </section></div></div>`);
   layer.querySelectorAll('[data-pm]').forEach(b=>b.onclick=async()=>{
     const i=b.dataset.pm.lastIndexOf('|'),id=b.dataset.pm.slice(0,i),k=b.dataset.pm.slice(i+1);
-    if(k==='full')delete S.pmask[id];else S.pmask[id]=k;
-    await save();
+    if(!await commitEdit(()=>{if(k==='full')delete S.pmask[id];else S.pmask[id]=k;
+    },false))return;
     b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));
   });
 }
@@ -2362,20 +2500,20 @@ function openCmpCfg(){
   <span class="val"><button class="sw" data-cx="${esc(a.id)}" role="switch" aria-checked="${!S.cmpx[a.id]}" aria-label="${esc(a.short)}"><i></i></button></span></div>`).join('')}</div></section></div></div>`);
   layer.querySelectorAll('[data-cx]').forEach(b=>b.onclick=async()=>{
     const id=b.dataset.cx;
-    if(S.cmpx[id])delete S.cmpx[id];else S.cmpx[id]=true;
-    b.setAttribute('aria-checked',!S.cmpx[id]);
+    if(!await commitEdit(()=>{if(S.cmpx[id])delete S.cmpx[id];else S.cmpx[id]=true;
+    },false))return;b.setAttribute('aria-checked',!S.cmpx[id]);
     const st=viewCompare.st;if(st&&st.sel)st.sel=st.sel.filter(x=>x!==id);
-    await save();render();
+    render();
   });
 }
 function viewSettings(){
   setTop('הגדרות');
-  setTimeout(()=>{wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=()=>{S.fh=keyClean(k.value);k.value=S.fh;save()};
-    const t=$('#tdkey');if(t)t.onchange=()=>{S.td=keyClean(t.value);t.value=S.td;PX={};save()}},0);
+  if(!offscreen)setTimeout(()=>{if(tab!=="settings")return;wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=async()=>{quoteMemo.clear();await commitEdit(()=>{S.fh=keyClean(k.value)},false);k.value=S.fh};
+    const t=$('#tdkey');if(t)t.onchange=async()=>{await commitEdit(()=>{S.td=keyClean(t.value)},false);t.value=S.td;PX={}}},0);
   const m=meta();const locked=!!cryptoKey;const p=PRIV();
   view.innerHTML=`<div class="pagehead"><h1>הגדרות</h1><p>ניהול חשבונות ופרטיות</p></div>
   <div class="settingLinks">
-    <button data-jump="backupBlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4h16v-4M12 3v12m-5-5 5 5 5-5"/></svg><span>גיבוי אחרון<small>${m.lastBackup?new Date(m.lastBackup).toLocaleDateString('he-IL'):'טרם גובה'}</small></span></button>
+    <button data-jump="backupBlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v4h16v-4M12 3v12m-5-5 5 5 5-5"/></svg><span>ייצוא גיבוי אחרון<small>${m.lastBackup?new Date(m.lastBackup).toLocaleDateString('he-IL'):'טרם גובה'}</small></span></button>
     <button data-jump="lockBlock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span>נעילת קוד<small>${locked?'פעילה':'כבויה'}</small></span></button>
   </div>
   <section><h2>מצב פרטי</h2><div class="panel">
@@ -2396,7 +2534,8 @@ function viewSettings(){
   <div class="fld wide"><label for="tdkey">מפתח API</label><input id="tdkey" type="password" value="${esc(S.td)}" placeholder="twelvedata.com" autocomplete="off" spellcheck="false"></div>
   </div>
   <p class="hint">מפתח חינמי מ-twelvedata.com, מוצפן במכשיר כשנעילת הקוד פעילה. הוא מביא שנה של מחירי סגירה יומיים לניירות הנסחרים בארה״ב, ונמשך כשנכנסים לנייר. לכל יתר הניירות הגרף נבנה מהקבצים שהעלית.</p></div></section>`}
-  <section id="backupBlock"><h2>גיבוי ושחזור</h2><div class="panel pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">הנתונים נשמרים רק במכשיר הזה. מחיקת האפליקציה ממסך הבית או ניקוי נתוני Safari מוחקים אותם, אז כדאי לשמור גיבוי אחרי כל עדכון.${m.lastBackup?` גיבוי אחרון: <span class="n">${new Date(m.lastBackup).toLocaleDateString('he-IL')}</span>.`:''}</p>
+  <section id="backupBlock"><h2>גיבוי ושחזור</h2><div class="panel pad"><div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:14px"><span>גודל הנתונים השמורים</span><bdi dir="ltr">${storageLabel()}</bdi></div>
+  <p style="font-size:.9rem;margin:0 0 12px">${Number(m.edits)||0} שינויים מאז הגיבוי · תזכורת כל 5 שינויים או אחרי 30 יום</p><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">הנתונים נשמרים רק במכשיר הזה. מחיקת האפליקציה ממסך הבית או ניקוי נתוני Safari מוחקים אותם, אז כדאי לשמור גיבוי אחרי כל עדכון.${m.lastBackup?` יצוא גיבוי אחרון <span class="n">${new Date(m.lastBackup).toLocaleDateString('he-IL')}</span>.`:''}</p>
   <p class="backupWarning">קובץ הגיבוי אינו מוצפן וכולל יתרות ומפתחות API אם הוזנו. שמרו אותו במקום פרטי.</p><div class="stackbtns"><button class="btn" data-act="backup">שמירת גיבוי</button><button class="btn ghost" data-act="csv">ייצוא לאקסל (CSV)</button><button class="btn ghost" data-act="import">טעינת גיבוי</button></div></div></section>
   <section id="lockBlock"><h2>נעילה</h2><div class="panel pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">${locked?'האפליקציה נעולה בקוד, והנתונים שמורים מוצפנים במכשיר. הקוד נדרש בפתיחה, ושוב אחרי שהאפליקציה הייתה ברקע יותר משתי דקות.':'אפשר לנעול את האפליקציה בקוד. הנתונים יישמרו מוצפנים, ובלי הקוד אי אפשר לשחזר אותם.'}</p>
   <div class="stackbtns">${locked?'<button class="btn ghost" data-act="locknow">נעילה עכשיו</button><button class="btn ghost" data-act="setpass">החלפת קוד</button><button class="btn ghost" data-act="rmpass">ביטול הנעילה</button>':'<button class="btn ghost" data-act="setpass">הגדרת קוד נעילה</button>'}</div></div></section>
@@ -2591,64 +2730,85 @@ async function quoteNow(sym){
     const j=await r.json();return j&&j.c>0?j.c:0;
   }catch(e){if(e.message==='key'||e.message==='rate')throw e;return 0}finally{clearTimeout(t)}
 }
-async function runEstimate(){
-  const U=sorted(),n=U.length;if(!n)return;
-  const lastU=U[n-1],last=calc(lastU);
-  const today=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
-  let rate=lastU.rate||0,rateSrc='של העדכון האחרון';
-  try{const r=await fetchRate(today);rate=r.rate;rateSrc='היום'}catch(e){}
-  /* the latest file of every account that has one */
-  const snaps=[];
-  for(const a of visAcc()){const ps=portsOf(a.id).filter(p=>p.hold&&p.hold.length);if(ps.length)snaps.push({a,snap:ps[ps.length-1]})}
-  const syms=new Set();
-  snaps.forEach(({snap})=>snap.hold.forEach(h=>{if(!h.cash&&isUsd(h.cur)){const t=tickOf(h);if(t)syms.add(t)}}));
-  const px={};const list=[...syms];
-  if(list.length&&S.fh){
-    /* a few at a time: the free plan allows about a call a second, in short bursts */
-    for(let i=0;i<list.length;i+=6){
-      const part=list.slice(i,i+6);
-      const got=await Promise.all(part.map(t=>quoteNow(t).catch(e=>{if(e.message==='key')throw e;return 0})));
-      part.forEach((t,k)=>{if(got[k])px[t]=got[k]});
-      if(i+6<list.length)await sleep(1100);
-    }
-  }
-  const acc={...last.acc};let priced=0,holdN=0,pricedV=0,holdV=0;const rows=[];
-  const snapOf=new Map(snaps.map(x=>[x.a.id,x.snap]));
-  for(const a of visAcc()){
-    const was=last.acc[a.id]||0,snap=snapOf.get(a.id);
-    if(!snap){rows.push({a,was,now:was,note:'בלי קובץ אחזקות'});continue}
-    /* a file older than the last update would count again what that update already holds:
-       the value moved between the file's day and the update's day. Such an account keeps the
-       value of its update until a file of the same day is attached. */
-    if(snap.date!==lastU.date){rows.push({a,was,now:was,note:'קובץ האחזקות ישן מהעדכון'});continue}
-    let delta=0,np=0,nh=0;
-    for(const h of snap.hold){
-      nh++;holdN++;holdV+=h.v;
-      let nv=h.v;
-      if(isUsd(h.cur)&&h.vc>0){
-        const t=h.cash?'':tickOf(h),p=t&&px[t];
-        let vc=h.vc;
-        if(p){
-          /* two ways to the new value; take the one that agrees with the file, and skip a
-             price that would move a holding by more than half in a few days: the file and the
-             price source then disagree on the unit (cents, a different share class) */
-          const byQty=h.qty>0?h.qty*p:0,byPrice=h.price>0?h.vc*p/h.price:0;
-          const opts=[byQty,byPrice].filter(x=>x>0&&x/h.vc>.5&&x/h.vc<1.6);
-          if(opts.length){vc=opts.sort((x,y)=>Math.abs(x-h.vc)-Math.abs(y-h.vc))[0];priced++;np++;pricedV+=h.v}
-        }
-        const snapRate=h.v>0&&h.vc>0?h.v/h.vc:0;
-        if(rate>0&&snapRate>0)nv=vc*rate;else if(snapRate>0)nv=vc*snapRate;
-      }
-      delta+=nv-h.v;
-    }
-    acc[a.id]=was+delta;
-    rows.push({a,was,now:was+delta,note:np?`מחיר של היום ל־${np} מתוך ${nh} ניירות`:'רק שער הדולר עודכן'});
-  }
-  const total=visAcc().reduce((s_,a)=>s_+(acc[a.id]||0),0);
-  EST={at:Date.now(),total,base:last.total,date:lastU.date,acc,rows,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!S.fh,usd:list.length};
+const quoteMemo=new Map();
+function cachedFetch(map,key,ms,read){
+  const old=map.get(key);
+  if(old&&old.until>Date.now())return old.request;
+  const entry={until:Date.now()+ms};
+  entry.request=read().then(x=>{if(!x&&map.get(key)===entry)map.delete(key);return x},e=>{
+    if(map.get(key)===entry)map.delete(key);throw e});
+  if(map.size>=300)map.delete(map.keys().next().value);
+  map.set(key,entry);return entry.request;
 }
+let estimateVersion=0;
+function invalidateEstimate(){
+  ++estimateVersion;EST=null;estErr='';estBusy=false;pageCache={};
+}
+async function runEstimate(){
+  const version=estimateVersion,U=sorted(),u=U[U.length-1];if(!u||PRIV())return;
+  const last=calc(u),accounts=visAcc(),day=today(),key=S.fh;
+  let rate=u.rate||0,rateSrc='מהעדכון האחרון';
+  const files=new Map(),syms=new Set();
+  // A shekel statement without a separate foreign value can have v copied into vc.
+  // Never multiply that shekel amount by an exchange rate a second time.
+  const usable=(a,h)=>isUsd(h.cur)&&h.vc>0&&h.v>0&&(a.cur==='USD'||(h.v/h.vc>=2&&h.v/h.vc<=6));
+  for(const a of accounts){
+    const snap=(S.ports[a.id]||[]).find(p=>p.date===u.date&&p.hold&&p.hold.length);
+    if(!snap)continue;
+    files.set(a.id,snap);
+    for(const h of snap.hold)if(!h.cash&&usable(a,h)){
+      const t=tickOf(h);if(t)syms.add(t);
+    }
+  }
+  const fx=fetchRate(day).catch(()=>null);
+  const px=new Map(),list=[...syms];
+  if(key)for(let i=0;i<list.length;i+=6){
+    if(version!==estimateVersion)return;
+    await Promise.all(list.slice(i,i+6).map(async t=>{
+      const p=await cachedFetch(quoteMemo,t,EST_FRESH,()=>quoteNow(t));
+      if(p)px.set(t,p);
+    }));
+    if(i+6<list.length)await sleep(1100);
+  }
+  const r=await fx;if(version!==estimateVersion||PRIV())return;
+  if(!r)rateSrc='מהעדכון האחרון · שער עדכני לא זמין';
+  if(r){rate=r.rate;rateSrc=r.date===day?'מהיום':r.date?'מ־'+dlong(r.date):'ללא תאריך מקור'}
+  const acc={...last.acc},rows=[];let priced=0,holdN=0,pricedV=0,holdV=0;
+  for(const a of accounts){
+    const was=last.acc[a.id]||0,snap=files.get(a.id),usdAccount=a.cur==='USD';
+    // Revalue the entire USD balance once. Add only the price change in USD at today's rate.
+    const fxChanged=usdAccount&&rate>0&&u.rate>0&&rate!==u.rate;
+    let now=fxChanged?(last.usdAcc[a.id]||0)*rate:was,np=0,nh=0,converted=false;
+    if(snap)for(const h of snap.hold){
+      const base=usdAccount?h.v*u.rate:h.v;
+      nh++;holdN++;holdV+=base;
+      if(!usable(a,h))continue;
+      const p=!h.cash&&px.get(tickOf(h));
+      let vc=h.vc;
+      if(p){
+        const opts=[h.qty>0?h.qty*p:0,h.price>0?h.vc*p/h.price:0].filter(x=>x/h.vc>.5&&x/h.vc<1.6);
+        if(opts.length){vc=opts.sort((x,y)=>Math.abs(x-h.vc)-Math.abs(y-h.vc))[0];priced++;np++;pricedV+=base}
+      }
+      if(usdAccount)now+=(vc-h.vc)*rate;
+      else{
+        const fxNow=r?rate:h.v/h.vc;
+        now+=vc*fxNow-h.v;
+        if(r&&Math.abs(h.vc*rate-h.v)>.005)converted=true;
+      }
+    }
+    const parts=[];
+    if(!snap)parts.push((S.ports[a.id]||[]).length?'אין קובץ לתאריך העדכון':'בלי קובץ אחזקות');
+    if(np)parts.push('מחיר ל־'+np+' מתוך '+nh+' ניירות');
+    if(fxChanged||converted)parts.push('שער הדולר עודכן');
+    if(!np&&!converted&&!fxChanged)parts.push('לפי העדכון האחרון');
+    acc[a.id]=now;rows.push({a,was,now,note:parts.join(' · ')});
+  }
+  const total=accounts.reduce((sum,a)=>sum+acc[a.id],0);
+  EST={at:Date.now(),day,total,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!key,usd:list.length};
+}
+
 function estHTML(lastC){
-  const fresh=EST&&Date.now()-EST.at<EST_FRESH&&EST.base===lastC.total;
+  const fresh=EST&&EST.day===today()&&Date.now()-EST.at<EST_FRESH&&EST.base===lastC.total;
   if(!fresh){
     return `<section class="estWrap"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
@@ -2658,8 +2818,8 @@ function estHTML(lastC){
   const cover=EST.holdV?Math.round(EST.pricedV/EST.holdV*100):0;
   const notes=[];
   if(EST.usd&&!EST.hasKey)notes.push('למחירי מניות צריך מפתח Finnhub בהגדרות');
-  else if(EST.holdN)notes.push(`מחירי היום ל־<bdi class="n">${EST.priced}</bdi> מתוך <bdi class="n">${EST.holdN}</bdi> ניירות (<bdi class="n">${cover}%</bdi> מהשווי שלהם)`);
-  if(EST.rate)notes.push(`שער דולר <bdi class="n">${EST.rate.toFixed(3)}</bdi> ${EST.rateSrc}`);
+  else if(EST.holdN)notes.push(`מחירים זמינים ל־<bdi class="n">${EST.priced}</bdi> מתוך <bdi class="n">${EST.holdN}</bdi> ניירות (<bdi class="n">${cover}%</bdi> מהשווי שלהם)`);
+  if(!EST.rate)notes.push("שער עדכני לא זמין");else notes.push(`שער דולר <bdi class="n">${EST.rate.toFixed(3)}</bdi> ${EST.rateSrc}`);
   return `<section class="estWrap"><div class="estCard">
     <div class="estHead"><span>משוער להיום</span><span class="estBtns">
       <button type="button" data-est="run" aria-label="חישוב מחדש"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4"/></svg></button>
@@ -2674,9 +2834,9 @@ function estHTML(lastC){
 function wireEst(root){
   root.querySelectorAll('[data-est]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.est==='close'){EST=null;estErr='';pageCache={};viewHome();return}
-    if(estBusy)return;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
-    try{await runEstimate()}catch(e){estErr=e.message==='key'?'מפתח Finnhub נדחה. אפשר לבדוק אותו בהגדרות ← מפתחות API.':e.message==='rate'?'יותר מדי בקשות לשירות המחירים. נסו שוב בעוד דקה.':'לא הצלחתי לחשב כרגע. בדקו את החיבור ונסו שוב.'}
-    estBusy=false;pageCache={};if(tab==='home'&&!stack.length)viewHome();
+    if(estBusy)return;const version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
+    try{await runEstimate()}catch(e){if(version!==estimateVersion)return;estErr=e.message==='key'?'מפתח Finnhub נדחה. אפשר לבדוק אותו בהגדרות ← מפתחות API.':e.message==='rate'?'יותר מדי בקשות לשירות המחירים. נסו שוב בעוד דקה.':'לא הצלחתי לחשב כרגע. בדקו את החיבור ונסו שוב.'}
+    if(version!==estimateVersion)return;estBusy=false;pageCache={};if(tab==='home'&&!stack.length)viewHome();
   });
 }
 
@@ -2759,7 +2919,7 @@ async function refreshRecs(force,maxAge,budget){
     if(n++)await new Promise(r=>setTimeout(r,120));
     recBusy.add(sym);
     try{S.rec[sym]=await fetchRec(sym);delete recErr[sym];got++}
-    catch(e){recErr[sym]=e.message;if(e.message==='key'){toast('מפתח ה-API נדחה');recBusy.delete(sym);break}}
+    catch(e){recErr[sym]=e.message;if(e.message==='rate'){toast('מגבלת בקשות. נסו שוב מאוחר יותר');break}if(e.message==='key'){toast('מפתח ה-API נדחה');recBusy.delete(sym);break}}
     finally{recBusy.delete(sym)}
   }
   if(got){save();recPaintOpen()}
@@ -2823,16 +2983,16 @@ function openTicker(holdId,accId){
   <p class="hint">${auto?`בקובץ מופיע הסימבול <span class="n">${esc(auto)}</span>, והוא בשימוש כברירת מחדל. מה שייכתב כאן ידרוס אותו.`:'הסמל של הנייר בבורסה האמריקאית. הקישור נשמר לפי מספר הנייר, כך שהוא שורד העלאה של קובץ חדש.'}</p></section>
   <section><button class="btn" id="tksave">שמירה</button></section>
   ${cur?`<section><button class="btn danger" id="tkdel">${auto?'חזרה לסימבול מהקובץ':'ניתוק'}</button></section>`:''}</div></div>`);
-  const done=async()=>{closeLayer();save();setTimeout(()=>{if(accId)paintPortfolio(accId,true)},300)};
+  const done=async()=>{closeLayer();setTimeout(()=>{if(accId)paintPortfolio(accId,true)},300)};
   $('#tksave').onclick=async()=>{
     const v=$('#tk').value.toUpperCase().replace(/[^A-Z0-9.\-]/g,'').slice(0,12);
     if(!v){toast('צריך טיקר');return}
-    S.tick[holdId]=v;
+    if(!await commitEdit(()=>{S.tick[holdId]=v}))return;
     done();
-    if(S.fh&&!S.rec[v]){toast('מושך המלצות…');try{S.rec[v]=await fetchRec(v);save();toast('עודכן')}
+    if(S.fh&&!S.rec[v]){toast('מושך המלצות…');try{S.rec[v]=await fetchRec(v);if(await save())toast('עודכן')}
       catch(e){toast(e.message==='key'?'מפתח ה-API נדחה':e.message==='empty'?'אין כיסוי לנייר הזה':'לא הצלחתי למשוך')}}
   };
-  const d=$('#tkdel');if(d)d.onclick=()=>{delete S.tick[holdId];done()};
+  const d=$('#tkdel');if(d)d.onclick=async()=>{if(await commitEdit(()=>{delete S.tick[holdId]}))done()};
 }
 
 /* ---------- backup ---------- */
@@ -2842,8 +3002,8 @@ async function shareFile(name,text,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);return true;
 }
 async function doBackup(){if(!S.updates.length){toast('אין עדיין נתונים לגיבוי');return}
-  const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec},null,1),'application/json');
-  if(ok){setMeta({lastBackup:Date.now()});toast('הגיבוי נוצר');render()}}
+  const startCount=Number(meta().edits)||0;const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,tick:S.tick,rec:S.rec},null,1),'application/json');
+  if(ok){setMeta({lastBackup:Date.now(),edits:Math.max(0,(Number(meta().edits)||0)-startCount)});toast('הגיבוי יוצא. ודאו שהקובץ נשמר');render()}}
 async function doCsv(){if(!S.updates.length){toast('אין עדיין נתונים לייצוא');return}
   const head=['תאריך',...ACCOUNTS.flatMap(a=>a.fields.map(f=>a.short+' – '+f[1])),'שער דולר','סה״כ הון (₪)'];
   const rows=sorted().map(u=>[dlong(u.date),...FIELDS.map(k=>u.vals[k]),u.rate,Math.round(calcRaw(u).total*100)/100]);
@@ -2854,15 +3014,27 @@ function openImport(){
   <section><h2>מקובץ</h2><div class="panel pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">בחרו קובץ גיבוי (‎.json‎) מ״קבצים״.</p><label class="btn" style="cursor:pointer">בחירת קובץ<input id="ifile" type="file" accept=".json,application/json,text/plain" hidden></label></div></section>
   <section><h2>או בהדבקה</h2><div class="panel pad"><textarea id="itext" placeholder='{"app":"finance-tracker", ...}' aria-label="תוכן הגיבוי"></textarea><button class="btn ghost" id="ipaste" style="margin-top:10px">טעינה מהטקסט</button></div></section>
   <section><p style="font-size:0.7647rem;color:var(--muted);margin:0 6px">הגיבוי מתמזג עם מה שקיים: עדכונים וצילומי אחזקות מתווספים, ומה שיש בשני התאריכים נלקח מהגיבוי. מה שאין בגיבוי — צילום חדש יותר, מפתח API — נשאר.</p></section></div></div>`);
-  const run=async txt=>{try{const j=JSON.parse(txt);
+  const run=async txt=>{try{const j=JSON.parse(txt);validateBackup(j);
+      const dates=new Set(S.updates.map(u=>u.date));
+      const count=j.updates.filter(u=>dates.has(u.date)).length;
+      if(!confirm('הקובץ נבדק. למזג '+j.updates.length+' עדכונים? '+count+' עדכונים בתאריכים קיימים יוחלפו, וכן אחזקות באותו חשבון ותאריך.'))return;
+      if(!await commitEdit(()=>{
       if(Array.isArray(j.accounts)&&j.accounts.length){
         /* same id: the backup's version; an account only this device has stays */
         const ids=new Set(j.accounts.map(a=>a&&String(a.id)));
         setConfig([...j.accounts,...ACCOUNTS.filter(a=>!ids.has(a.id))]);
       }if(j.ports||j.ptype||j.plink)loadPorts(j);if(!ACCOUNTS.length)throw 0;S.updates=clean(S.updates);const list=clean(j.updates);if(!list.length&&!S.updates.length&&!j.accounts)throw 0;
-      const map=new Map(S.updates.map(u=>[u.date,u]));list.forEach(u=>map.set(u.date,u));S.updates=[...map.values()];closeLayer();tab='home';render();save();toast('נטענו '+list.length+' עדכונים')}
+      const map=new Map(S.updates.map(u=>[u.date,u]));const importing=new Set((j.accounts||ACCOUNTS).flatMap(a=>[...a.fields,...(a.gone||[])].map(f=>f[0])));
+      list.forEach(u=>{
+        const old=map.get(u.date);
+        if(old){
+          for(const [k,v] of Object.entries(old.vals))if(!importing.has(k))u.vals[k]=v;
+          if(!u.rate&&old.rate)u.rate=old.rate;
+        }
+        map.set(u.date,u);
+      });S.updates=[...map.values()];}))return;quoteMemo.clear();closeLayer();tab='home';render();toast('נטענו '+j.updates.length+' עדכונים')}
     catch(e){const el=$('#ierr');el.textContent='הקובץ אינו גיבוי תקין של האפליקציה.';el.hidden=false}};
-  $('#ifile').onchange=async e=>{const f=e.target.files[0];if(f)run(await f.text())};
+  $('#ifile').onchange=async e=>{const f=e.target.files[0];if(f)try{await run(await f.text())}catch(e){toast('לא ניתן לקרוא את הקובץ')}};
   $('#ipaste').onclick=()=>run($('#itext').value);
 }
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -2992,14 +3164,14 @@ function layerAnim(L,from,to,r,done){
      the costliest thing Safari can be asked to draw each frame */
   document.body.classList.add('layerAnim');document.body.classList.remove('layerOpen');
   const o={duration:T*1000,easing:'linear',fill:'forwards'};
-  const a=L.el.animate(ef,o);L.sc.animate(sf,o);
-  a.onfinish=()=>{done&&done();L.el.getAnimations().forEach(x=>x.cancel());L.sc.getAnimations().forEach(x=>x.cancel());
+  const a=L.el.animate(ef,o);L.shade=L.sc.animate(sf,o);
+  a.onfinish=()=>{done&&done();a.cancel();if(L.shade)L.shade.cancel();
     document.body.classList.remove('layerAnim');document.body.classList.toggle('layerOpen',stack.length>0)};
   return a;
 }
 function closeLayer(vel){
   const L=stack.pop();if(!L)return;
-  if(L.anim){L.anim.onfinish=null;L.el.getAnimations().forEach(x=>x.cancel());L.sc.getAnimations().forEach(x=>x.cancel());L.anim=null;L.s.jump(1)}
+  if(L.anim){L.anim.onfinish=null;L.anim.cancel();if(L.shade)L.shade.cancel();L.anim=null;L.s.jump(1)}
   /* a plain close (the back button, a save) is played by the browser like the opening;
      a close that a finger flicked keeps the script spring, which carries the finger's speed */
   if(!vel&&!calm()){
@@ -3036,7 +3208,7 @@ function grab(L){
       const dx=Math.abs(x-sx),dy=Math.abs(y-sy);
       if(kind==='push'){if(dy>10&&dy>dx){armed=false;return}if(dx<8)return}
       else {if(dx>10&&dx>dy){armed=false;return}if(dy<6)return}
-      if(L.anim){L.anim.onfinish=null;el.getAnimations().forEach(q=>q.cancel());L.sc.getAnimations().forEach(q=>q.cancel());L.anim=null;s.jump(1);el.style.willChange=''}
+      if(L.anim){L.anim.onfinish=null;L.anim.cancel();if(L.shade)L.shade.cancel();L.anim=null;s.jump(1);el.style.willChange=''}
       on=true;start=kind==='push'?x:y;base=s.value;s.stop();
       vt=Velocity();vt.add(start);
       try{area.setPointerCapture(pid)}catch(err){}
@@ -3186,7 +3358,7 @@ async function setPass(){
   $('#pfrm').onsubmit=async e=>{e.preventDefault();const a=$('#p1').value,b=$('#p2').value,err=$('#perr');
     const msg=!/^\d{6}$/.test(a)?'הקוד הוא 6 ספרות.':a!==b?'שני הקודים לא זהים.':'';
     if(msg){err.textContent=msg;err.hidden=false;return}
-    const salt=crypto.getRandomValues(new Uint8Array(16));cryptoKey=await deriveKey(a,salt);encMeta={salt:b64(salt),pinLen:a.length};await save();closeLayer();render();toast('הנעילה הופעלה')};
+    const previousKey=cryptoKey,previousInfo=encMeta;const salt=crypto.getRandomValues(new Uint8Array(16));cryptoKey=await deriveKey(a,salt);encMeta={salt:b64(salt),pinLen:a.length};if(!await save()){cryptoKey=previousKey;encMeta=previousInfo;return}closeLayer();render();toast('הנעילה הופעלה')};
 }
 async function rmPass(){
   if(!await askCode('ביטול הנעילה'))return;
@@ -3506,7 +3678,7 @@ function portsOf(id){
 }
 const KEEP_ROWS=24;
 function addSnapshot(accId,date,hold){
-  const list=(S.ports[accId]||[]).filter(p=>p.date!==date);
+  const list=(S.ports[accId]||[]).filter(p=>p.date!==date).map(p=>({...p}));
   list.push({date,hold});
   list.sort((a,b)=>a.date<b.date?-1:1);
   list.forEach((p,i)=>{if(i<list.length-KEEP_ROWS&&p.hold){p.sum=p.sum||summarize(p.hold);delete p.hold}});
@@ -3702,9 +3874,9 @@ function openHolding(accId,id){
   };
   const wire=()=>{
     const ps=L.el.querySelector('#ptsel');
-    if(ps)ps.onchange=()=>{
+    if(ps)ps.onchange=async()=>{if(!await commitEdit(()=>{
       if(ps.value)S.ptype[x.id]=ps.value;else delete S.ptype[x.id];
-      save();closeLayer();setTimeout(()=>paintPortfolio(accId,true),300);
+      }))return;closeLayer();setTimeout(()=>paintPortfolio(accId,true),300);
     };
     const tk=L.el.querySelector('[data-tick]');if(tk)tk.onclick=()=>openTicker(x.id,accId);
     const rl=L.el.querySelector('[data-recload]');
@@ -3809,16 +3981,16 @@ async function importPortfolio(accId,file){
       if(subs){for(const x of subs){const k=byId('pfld-'+x.kind).value;
         vals[k]=(vals[k]||0)+x.total;if(!keys.includes(k))keys.push(k)}}
       else{const k=$('#pfld-one').value;vals[k]=s.total;keys.push(k)}
-      addSnapshot(accId,date,hold);
+      if(!await commitEdit(()=>{addSnapshot(accId,date,hold);
       S.plink[accId]=keys.length>1?keys:keys[0];
-      await save();
+      }))return;
       render();                                 /* the page underneath gains its portfolio links */
       refreshRecs(false);                       /* new holdings get their consensus without being asked */
       closeLayer();
       const u=S.updates.find(x=>x.date===date);
       const sum=Object.values(vals).reduce((n,v)=>n+v,0);
       setTimeout(async()=>{
-        if(u){ if(confirm('לעדכן את היתרות בעדכון מ-'+dlong(date)+' ל-'+pf(sum)+'?')){for(const k in vals)u.vals[k]=Math.round(vals[k]);await save();toast('היתרות עודכנו')} }
+        if(u){ if(confirm('לעדכן את היתרות בעדכון מ-'+dlong(date)+' ל-'+pf(sum)+'?')){if(!await commitEdit(()=>{const next={...u,vals:{...u.vals}};for(const k in vals)next.vals[k]=Math.round(vals[k]);S.updates=S.updates.map(x=>x===u?next:x)}))return;render();toast('היתרות עודכנו')} }
         else if(confirm('אין עדכון יתרות בתאריך הזה. ליצור אחד עם הסכומים?')){closeLayer();
           const pre={};for(const k in vals)pre[k]=Math.round(vals[k]);
           setTimeout(()=>openForm(null,{date,vals:pre}),330);return}
@@ -4172,12 +4344,12 @@ document.addEventListener('click',e=>{
       if(!S.priv&&!anyMask()){openPrivCfg();toast('בחרו קודם מה יוסתר');return}
       /* private mode is for a phone in someone else's hands, so only the owner can end it */
       if(S.priv&&!await askCode('יציאה ממצב פרטי')){render();return}
-      S.priv=!S.priv;closeAllLayers();render();save();toast(S.priv?'מצב פרטי מופעל':'מצב פרטי כבוי');
+      if(!await commitEdit(()=>{S.priv=!S.priv},false))return;closeAllLayers();render();toast(S.priv?'מצב פרטי מופעל':'מצב פרטי כבוי');
     },
     wipe:async()=>{if(!await askCode('מחיקת כל הנתונים'))return;
       if(!confirm('למחוק את כל הנתונים מהמכשיר? אי אפשר לבטל את הפעולה.'))return;if(!confirm('בטוחים? ודאו שיש לכם גיבוי.'))return;
-      S.updates=[];S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.tick={};S.rec={};S.fh='';S.td='';S.priv=false;PX={};pxErr={};
-      setConfig([]);await save();tab='home';render();toast('הנתונים נמחקו')}})[t.dataset.act]?.();
+      if(!await commitEdit(()=>{S.updates=[];S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.tick={};S.rec={};S.fh='';S.td='';S.priv=false;PX={};pxErr={};
+      setConfig([]);},false))return;quoteMemo.clear();setMeta({edits:0,lastBackup:0});tab='home';render();toast('הנתונים נמחקו')}})[t.dataset.act]?.();
 });
 function start(){$('#tabbar').hidden=false;render();
   /* quietly top up anything stale, once the screen is up and idle */
