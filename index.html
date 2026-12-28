@@ -861,6 +861,15 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .estErr{margin:8px 4px 0;font-size:.8rem;color:var(--down);text-align:center}
 .estCard{background:var(--surface);border-radius:22px;padding:14px 16px 15px;box-shadow:inset 0 0 0 1px rgba(30,45,60,.06),0 2px 9px rgba(20,30,55,.04);border:1.5px dashed color-mix(in srgb,var(--tint) 45%,transparent)}
 .estHead{display:flex;align-items:center;justify-content:space-between;color:var(--tink);font-weight:700;font-size:.85rem}
+.estTime{display:block;color:var(--muted);font-weight:400;font-size:.74rem;margin-top:3px}
+.estSplit{display:grid;grid-template-columns:1fr 1fr;margin-top:12px;gap:8px}
+.estSplit>div{background:var(--bg);border-radius:14px;padding:9px 10px;min-width:0}
+.estSplit small,.estCoverage{display:block;font-size:.75rem;color:var(--muted)}
+.estSplit bdi{display:block;margin-top:4px;font-size:min(.92rem,3.8vw);font-weight:650;overflow-wrap:anywhere}
+.estCoverage{margin-top:12px}
+.estBar{height:5px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
+.estBar i{display:block;height:100%;background:var(--tint)}
+.estNm{overflow-wrap:anywhere}
 .estBtns{display:flex;gap:4px}
 .estBtns button{width:32px;height:32px;border:0;border-radius:50%;background:var(--pill);color:var(--tink);display:grid;place-items:center;cursor:pointer}
 .estVal{font-family:var(--num);font-size:min(2rem,8.4vw);font-weight:700;letter-spacing:-.03em;margin-top:6px;direction:ltr;text-align:right}
@@ -2119,16 +2128,18 @@ function openForm(date,pre){
       row(isPdf(file)?'קורא דוח…':'קורא…','','');
       const pf=a.cur==='USD'?usd:ils;
       try{
-        const {hold,subs}=await readHoldings(file);
+        const {hold,subs,date:reportDate}=await readHoldings(file);
+        if(subs&&a.cur!=='USD')throw Error('הדוח בדולרים. בחרו חשבון דולרי.');
+        if(reportDate&&reportDate!==$('#f-date').value&&!confirm('הדוח מ־'+dlong(reportDate)+' ותאריך העדכון שונה. להשתמש באחזקות עבור התאריך שנבחר?')){row(keptTxt||txt0||'לא חובה',kept||had?'on':'',kept||had?'מחיקה':'');return}
         attach[a.id]=hold;delete drop[a.id];kept=hold;
         const keys=subs&&subs.length?guessKeys(a,subs):plinkOf(a.id);
         /* a statement fills one field per sub-account, in the order they were mapped last time */
         if(subs&&keys.length>=subs.length){
           const vals={};
           subs.forEach((x,i)=>{vals[keys[i]]=(vals[keys[i]]||0)+x.total});
-          for(const k in vals)if(byId('f-'+k))byId('f-'+k).value=Math.round(vals[k]);
+          for(const k in vals)if(byId('f-'+k))byId('f-'+k).value=Math.round(vals[k]*100)/100;
         }else if(keys[0]&&byId('f-'+keys[0])){
-          byId('f-'+keys[0]).value=Math.round(summarize(hold).total);
+          byId('f-'+keys[0]).value=Math.round(summarize(hold).total*100)/100;
         }
         upd();
         keptTxt=hold.filter(x=>!isCash(x)).length+' אחזקות · '+pf(summarize(hold).total);
@@ -2547,7 +2558,7 @@ function openCmpCfg(){
 function viewSettings(){
   setTop('הגדרות');
   if(!offscreen)setTimeout(()=>{if(tab!=="settings")return;wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=async()=>{quoteMemo.clear();await commitEdit(()=>{S.fh=keyClean(k.value)},false);k.value=S.fh};
-    const t=$('#tdkey');if(t)t.onchange=async()=>{await commitEdit(()=>{S.td=keyClean(t.value)},false);t.value=S.td;PX={}}},0);
+    const t=$('#tdkey');if(t)t.onchange=async()=>{quoteMemo.clear();await commitEdit(()=>{S.td=keyClean(t.value)},false);t.value=S.td;PX={}}},0);
   const m=meta();const locked=!!cryptoKey;const p=PRIV();
   view.innerHTML=`<div class="prefs"><div class="pagehead"><h1>הגדרות</h1></div>
   <div class="settingLinks">
@@ -2577,10 +2588,10 @@ function viewSettings(){
   <div class="fld wide"><label for="fhkey">מפתח API</label><input id="fhkey" type="password" value="${esc(S.fh)}" placeholder="finnhub.io" autocomplete="off" spellcheck="false"></div>
   </div><div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="recall">רענון כל ההמלצות</button></div>
   <p class="hint">מפתח חינמי מ-finnhub.io. המפתח נשמר במכשיר ומוצפן בו כשנעילת הקוד פעילה. ההמלצות זמינות למניות הנסחרות בארה״ב; למניות בתל אביב, לאג״ח ולקרנות אין כיסוי.</p>
-  <h3 class="subh">Twelve Data · גרף מחיר</h3><div class="panel">
+  <h3 class="subh">Twelve Data · גרף ומחיר חלופי</h3><div class="panel">
   <div class="fld wide"><label for="tdkey">מפתח API</label><input id="tdkey" type="password" value="${esc(S.td)}" placeholder="twelvedata.com" autocomplete="off" spellcheck="false"></div>
   </div>
-  <p class="hint">מפתח חינמי מ-twelvedata.com, מוצפן במכשיר כשנעילת הקוד פעילה. הוא מביא שנה של מחירי סגירה יומיים לניירות הנסחרים בארה״ב, ונמשך כשנכנסים לנייר. לכל יתר הניירות הגרף נבנה מהקבצים שהעלית.</p></div></section>`}
+  <p class="hint">מפתח חינמי מ-twelvedata.com, מוצפן במכשיר כשנעילת הקוד פעילה. המפתח משמש גם לקבלת מחיר חלופי באומדן. הוא מביא שנה של מחירי סגירה יומיים לניירות הנסחרים בארה״ב, ונמשך כשנכנסים לנייר. לכל יתר הניירות הגרף נבנה מהקבצים שהעלית.</p></div></section>`}
   <section class="prefMore"><details class="panel"><summary>איזה מידע יוצא מהמכשיר?</summary>
   <div class="pad"><p class="prefCopy">היתרות והאחזקות נשמרות במכשיר. לקבלת שערי מטבע נשלח תאריך. להצגת מחירים והמלצות נשלחים סימולי ניירות ערך לשירותים שהוגדרו. בקריאה ראשונה של דוח PDF יורד רכיב לקריאת הקובץ.</p></div></details></section>
   <section class="panel"><button class="prefDelete" data-act="wipe">מחיקת כל הנתונים מהמכשיר</button></section></div>`;
@@ -2769,15 +2780,6 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let EST=null,estBusy=false,estErr='';
 const EST_FRESH=15*60*1000;
 const isUsd=c=>/דולר|usd|\$/i.test(String(c||''));
-async function quoteNow(sym){
-  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),9000);
-  try{const r=await fetch('https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(sym)+'&token='+encodeURIComponent(S.fh),{signal:ctl.signal});
-    if(r.status===401)throw new Error('key');
-    if(r.status===429)throw new Error('rate');
-    if(!r.ok)return 0;
-    const j=await r.json();return j&&j.c>0?j.c:0;
-  }catch(e){if(e.message==='key'||e.message==='rate')throw e;return 0}finally{clearTimeout(t)}
-}
 const quoteMemo=new Map();
 function cachedFetch(map,key,ms,read){
   const old=map.get(key);
@@ -2792,67 +2794,145 @@ let estimateVersion=0;
 function invalidateEstimate(){
   ++estimateVersion;EST=null;estErr='';estBusy=false;pageCache={};
 }
-async function runEstimate(){
-  const version=estimateVersion,U=sorted(),u=U[U.length-1];if(!u||PRIV())return;
-  const last=calc(u),accounts=visAcc(),day=today(),key=S.fh;
-  let rate=u.rate||0,rateSrc='מהעדכון האחרון';
-  const files=new Map(),syms=new Set();
-  // A shekel statement without a separate foreign value can have v copied into vc.
-  // Never multiply that shekel amount by an exchange rate a second time.
-  const usable=(a,h)=>isUsd(h.cur)&&h.vc>0&&h.v>0&&(a.cur==='USD'||(h.v/h.vc>=2&&h.v/h.vc<=6));
+// US prices are dated by trading day, not the local time of the request.
+function marketDay(ts){
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(ts));
+  return ['year','month','day'].map(key=>parts.find(x=>x.type===key).value).join('-');
+}
+async function estimateQuote(symbol,provider){
+  const fh=provider==='Finnhub',ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6500);
+  const url=fh?'https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(symbol)+'&token='+encodeURIComponent(S.fh):
+    'https://api.twelvedata.com/time_series?interval=1day&outputsize=2&symbol='+encodeURIComponent(symbol)+'&apikey='+encodeURIComponent(S.td);
+  try{
+    const res=await fetch(url,{signal:ctl.signal});
+    const j=res.ok?await res.json():{},status=Number(j.code||res.status);
+    if(status===429)throw Error('rate');
+    if(status===401||status===403)throw Error('key');
+    if(!res.ok)return null;
+    const row=!fh&&j.values&&j.values[0];
+    if(!fh&&(!row||!j.meta||j.meta.currency!=='USD'))return null;
+    const price=Number(fh?j.c:row.close);
+    if(!(price>0&&Number.isFinite(price)))return null;
+    if(fh&&(!(j.t>0)||j.t*1000>Date.now()+300000))return null;
+    const date=fh?marketDay(j.t*1000):String(row.datetime).slice(0,10);
+    return validDay(date)?{price,date,provider}:null;
+  }finally{clearTimeout(timer)}
+}
+// Derive the unit scale from the statement alone. Never choose a scale based
+// on which result would minimize the apparent gain or loss.
+function repriceUSD(h,base,price){
+  const qty=h.qty,old=h.price;
+  if(!(base>0&&price>0))return null;
+  let value;
+  if(qty>0){
+    if(old>0){
+      const unit=qty*old/base;
+      if(![1,100,.01].some(scale=>Math.abs(unit/scale-1)<=.03))return null;
+    }
+    value=qty*price;
+  }else if(old>0)value=base*price/old;
+  else return null;
+  return Number.isFinite(value)&&value/base>.5&&value/base<1.6?value:null;
+}
+async function runEstimate(force=false){
+  const version=estimateVersion,U=sorted(),u=U[U.length-1],day=today();
+  if(!u||PRIV())return;
+  if(u.date>day)throw Error('future');
+  const current=()=>version===estimateVersion&&!PRIV()&&day===today();
+  const recent=d=>validDay(d)&&d>=u.date&&d<=day&&Date.parse(day)-Date.parse(d)<=7*864e5;
+  const last=calc(u),accounts=visAcc(),files=new Map(),symbols=new Set(),warnings=new Set();
+  const dollarBase=(a,h)=>{
+    if(!isUsd(h.cur)||!(h.v>0))return 0;
+    if(a.cur==='USD')return h.v;
+    return h.vc>0&&h.v/h.vc>=2&&h.v/h.vc<=6?h.vc:0;
+  };
+  const symbolFor=h=>!isCash(h)&&ptypeOf(h)!=='bond'?tickOf(h):'';
+  let needFX=false;
   for(const a of accounts){
+    if(a.cur==='USD'&&last.usdAcc[a.id])needFX=true;
     const snap=(S.ports[a.id]||[]).find(p=>p.date===u.date&&p.hold&&p.hold.length);
     if(!snap)continue;
     files.set(a.id,snap);
-    for(const h of snap.hold)if(!h.cash&&usable(a,h)){
-      const t=tickOf(h);if(t)syms.add(t);
+    for(const h of snap.hold)if(dollarBase(a,h)){
+      needFX=true;
+      const t=symbolFor(h);if(t&&(h.qty>0||h.price>0))symbols.add(t);
     }
   }
-  const fx=fetchRate(day).catch(()=>null);
-  const px=new Map(),list=[...syms];
-  if(key)for(let i=0;i<list.length;i+=6){
-    if(version!==estimateVersion)return;
-    await Promise.all(list.slice(i,i+6).map(async t=>{
-      const p=await cachedFetch(quoteMemo,t,EST_FRESH,()=>quoteNow(t));
-      if(p)px.set(t,p);
-    }));
-    if(i+6<list.length)await sleep(1100);
+  if(force)rateMemo.delete(day);
+  const fx=needFX?fetchRate(day).catch(()=>null):null;
+  const px=new Map(),list=[...symbols],blocked=new Set();
+  const providers=[S.fh&&'Finnhub',S.td&&'Twelve Data'].filter(Boolean);
+  const request=async t=>{
+    for(const provider of providers){
+      if(!current()||blocked.has(provider))continue;
+      const k=provider+':'+t;
+      if(force)quoteMemo.delete(k);
+      try{
+        const q=await cachedFetch(quoteMemo,k,EST_FRESH,()=>estimateQuote(t,provider));
+        if(q&&recent(q.date)){px.set(t,q);return}
+        quoteMemo.delete(k);
+      }catch(e){
+        if(e.message==='key'||e.message==='rate'){
+          blocked.add(provider);
+          warnings.add(provider+(e.message==='key'?' · בדקו את המפתח':' · הגעתם למגבלת הבקשות'));
+        }
+      }
+    }
+  };
+  const deadline=Date.now()+18000;
+  for(let i=0;i<list.length&&providers.length>blocked.size;i+=4){
+    if(!current())return;
+    if(Date.now()>deadline){warnings.add('החישוב נעצר לאחר המתנה למחירים');break}
+    await Promise.all(list.slice(i,i+4).map(request));
+    if(i+4<list.length&&providers.length>blocked.size)await sleep(1100);
   }
-  const r=await fx;if(version!==estimateVersion||PRIV())return;
-  if(!r)rateSrc='מהעדכון האחרון · שער עדכני לא זמין';
-  if(r){rate=r.rate;rateSrc=r.date===day?'מהיום':r.date?'מ־'+dlong(r.date):'ללא תאריך מקור'}
-  const acc={...last.acc},rows=[];let priced=0,holdN=0,pricedV=0,holdV=0;
+  const quote=await fx;if(!current())return;
+  const r=quote&&recent(quote.date)&&quote.rate>=2&&quote.rate<=6?quote:null;
+  const rate=r?r.rate:u.rate||0,rateSrc=r?(r.date===day?'מהיום':'מ־'+dlong(r.date)):'מהעדכון האחרון';
+  if(needFX&&!r)warnings.add('אין שער מתאים. שערי הבסיס נשמרו');
+  if(symbols.size&&!providers.length)warnings.add('לתמחור מניות הגדירו מפתח Finnhub או Twelve Data');
+  const acc={...last.acc},rows=[],sources=new Set(),dates=[];
+  let priced=0,holdN=0,pricedV=0,holdV=0,fxDelta=0,priceDelta=0,rejected=0,missing=0;
   for(const a of accounts){
     const was=last.acc[a.id]||0,snap=files.get(a.id),usdAccount=a.cur==='USD';
-    // Revalue the entire USD balance once. Add only the price change in USD at today's rate.
-    const fxChanged=usdAccount&&rate>0&&u.rate>0&&rate!==u.rate;
-    let now=fxChanged?(last.usdAcc[a.id]||0)*rate:was,np=0,nh=0,converted=false;
+    let currency=usdAccount&&r?(last.usdAcc[a.id]||0)*(rate-u.rate):0,market=0,np=0,nh=0;
+    const skipped=[];
     if(snap)for(const h of snap.hold){
-      const base=usdAccount?h.v*u.rate:h.v;
-      nh++;holdN++;holdV+=base;
-      if(!usable(a,h))continue;
-      const p=!h.cash&&px.get(tickOf(h));
-      let vc=h.vc;
-      if(p){
-        const opts=[h.qty>0?h.qty*p:0,h.price>0?h.vc*p/h.price:0].filter(x=>x/h.vc>.5&&x/h.vc<1.6);
-        if(opts.length){vc=opts.sort((x,y)=>Math.abs(x-h.vc)-Math.abs(y-h.vc))[0];priced++;np++;pricedV+=base}
+      const base=dollarBase(a,h),weight=Math.abs(h.v)*(usdAccount?u.rate:1);
+      if(!usdAccount&&base&&r)currency+=base*rate-h.v;
+      if(isCash(h)||!weight)continue;
+      holdN++;nh++;holdV+=weight;
+      const t=symbolFor(h),q=base&&t&&px.get(t);
+      const next=q?repriceUSD(h,base,q.price):null;
+      if(next===null){
+        if(q)rejected++;
+        skipped.push(t||h.name||h.id);continue;
       }
-      if(usdAccount)now+=(vc-h.vc)*rate;
-      else{
-        const fxNow=r?rate:h.v/h.vc;
-        now+=vc*fxNow-h.v;
-        if(r&&Math.abs(h.vc*rate-h.v)>.005)converted=true;
-      }
+      const conversion=usdAccount||r?rate:h.v/base;
+      market+=(next-base)*conversion;
+      priced++;np++;pricedV+=weight;dates.push(q.date);sources.add(q.provider);
     }
     const parts=[];
-    if(!snap)parts.push((S.ports[a.id]||[]).length?'אין קובץ לתאריך העדכון':'בלי קובץ אחזקות');
-    if(np)parts.push('מחיר ל־'+np+' מתוך '+nh+' ניירות');
-    if(fxChanged||converted)parts.push('שער הדולר עודכן');
-    if(!np&&!converted&&!fxChanged)parts.push('לפי העדכון האחרון');
+    if(!snap){
+      const had=(S.ports[a.id]||[]).length;
+      if(had)missing++;
+      parts.push(had?'אין קובץ לתאריך העדכון':'בלי קובץ אחזקות');
+    }
+    if(nh)parts.push('תומחרו '+np+' מתוך '+nh);
+    if(skipped.length)parts.push('ללא מחיר חדש: '+skipped.slice(0,3).join(', ')+(skipped.length>3?' ועוד '+(skipped.length-3):''));
+    if(Math.abs(currency)>.005)parts.push('כולל שינוי בשער');
+    if(!np&&Math.abs(currency)<=.005)parts.push('לפי העדכון האחרון');
+    const now=was+currency+market;
+    fxDelta+=currency;priceDelta+=market;
     acc[a.id]=now;rows.push({a,was,now,note:parts.join(' · ')});
   }
-  const total=accounts.reduce((sum,a)=>sum+acc[a.id],0);
-  EST={at:Date.now(),day,total,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,rateSrc,hasKey:!!key,usd:list.length};
+  if(rejected)warnings.add('נפסלו '+rejected+' מחירים חריגים או לא תואמים');
+  if(missing)warnings.add('לא לכל התיקים יש קובץ לתאריך העדכון');
+  const total=last.total+fxDelta+priceDelta;
+  if(!Number.isFinite(total))throw Error('invalid');
+  dates.sort();
+  EST={at:Date.now(),day,total,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,rateSrc,
+    fxDelta,priceDelta,needFX,hasFX:!!r,missing,warnings:[...warnings],dates,sources:[...sources]};
 }
 
 function estHTML(lastC){
@@ -2860,30 +2940,40 @@ function estHTML(lastC){
   if(!fresh){
     return `<section class="estWrap"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-      <span>${estBusy?'מחשב לפי מחירי היום…':'סך ההון המשוער להיום'}</span></button>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
+      <span>${estBusy?'בודק שערים ומחירים…':'סך ההון המשוער להיום'}</span></button>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
   }
-  const d=EST.total-EST.base,pc=EST.base?d/EST.base:0;
+  const d=EST.total-EST.base;
   const cover=EST.holdV?Math.round(EST.pricedV/EST.holdV*100):0;
-  const notes=[];
-  if(EST.usd&&!EST.hasKey)notes.push('למחירי מניות צריך מפתח Finnhub בהגדרות');
-  else if(EST.holdN)notes.push(`מחירים זמינים ל־<bdi class="n">${EST.priced}</bdi> מתוך <bdi class="n">${EST.holdN}</bdi> ניירות (<bdi class="n">${cover}%</bdi> מהשווי שלהם)`);
-  if(!EST.rate)notes.push("שער עדכני לא זמין");else notes.push(`שער דולר <bdi class="n">${EST.rate.toFixed(3)}</bdi> ${EST.rateSrc}`);
+  const time=new Date(EST.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false});
+  const notes=EST.warnings.map(esc);
+  if(EST.needFX&&EST.rate)notes.push(`שער דולר <bdi class="n">${EST.rate.toFixed(4)}</bdi> ${EST.rateSrc}`);
+  if(EST.dates.length){
+    const first=EST.dates[0],last=EST.dates[EST.dates.length-1];
+    notes.push(esc(EST.sources.join(' / '))+' · <bdi>'+(first===last?dshort(first):dshort(first)+' – '+dshort(last))+'</bdi>');
+  }
+  const changes=(text,amount,available)=>`<div><small>${text}</small><bdi class="n ${cls(amount)}">${!available?'—':concealOverview?'••••':Math.abs(amount)<.5?'₪0':signedBy(amount,ils)}</bdi></div>`;
+  const title=EST.priced?'שווי משוער':EST.needFX&&EST.hasFX?'אומדן לפי שער דולר':'לפי העדכון האחרון';
   return `<section class="estWrap"><div class="estCard">
-    <div class="estHead"><span>משוער להיום</span><span class="estBtns">
+    <div class="estHead"><span>${title}<small class="estTime">חושב ב־<bdi>${time}</bdi></small></span><span class="estBtns">
       <button type="button" data-est="run" aria-label="חישוב מחדש"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4"/></svg></button>
       <button type="button" data-est="close" aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></span></div>
     <div class="estVal n">${concealOverview?'••••••':ils(EST.total)}</div>
-    <div class="estDelta"><bdi class="n ${cls(d)}">${concealOverview?'••••':signedBy(d,ils)} · ${pct(pc,2)}</bdi> מהעדכון של <bdi class="n">${dshort(EST.date)}</bdi></div>
+    <div class="estDelta"><bdi class="n ${cls(d)}">${concealOverview?'••••':signedBy(d,ils)}${EST.base>0?' · '+pct(d/EST.base,2):''}</bdi> מהעדכון של <bdi class="n">${dshort(EST.date)}</bdi></div>
+    <div class="estSplit">${changes('מחירי ניירות',EST.priceDelta,EST.priced>0)}${changes('השפעת הדולר',EST.fxDelta,EST.hasFX)}</div>
+    ${EST.holdN?`<div class="estCoverage">תומחרו ${EST.priced} מתוך ${EST.holdN} ניירות · ${cover}% משווי הניירות בקבצים התואמים</div><div class="estBar" aria-hidden="true"><i style="width:${cover}%"></i></div>`:''}
     <details class="estMore"><summary>פירוט לפי חשבון</summary>${EST.rows.map(r=>{const dd=r.now-r.was;
-      return `<div class="estRow" style="--brand:${acol(r.a.color)}">${accountIcon(r.a)}<span class="estNm"><b>${esc(r.a.short||r.a.name)}</b><small>${esc(r.note)}</small></span><span class="estAmt"><bdi class="n">${concealOverview?'••••':ils(r.now)}</bdi><small class="n ${cls(dd)}">${Math.abs(dd)<1?'ללא שינוי':concealOverview?'••••':signedBy(dd,ils)}</small></span></div>`}).join('')}</details>
-    <div class="estNote">${notes.join(' · ')}. הערכה בלבד, לא נשמרת בעדכונים.</div>
+      return `<div class="estRow" style="--brand:${acol(r.a.color)}">${accountIcon(r.a)}<span class="estNm"><b>${esc(r.a.short||r.a.name)}</b><small>${esc(r.note)}</small></span><span class="estAmt"><bdi class="n">${concealOverview?'••••':ils(r.now)}</bdi><small class="n ${cls(dd)}">${Math.abs(dd)<.5?'ללא שינוי':concealOverview?'••••':signedBy(dd,ils)}</small></span></div>`}).join('')}</details>
+    <div class="estNote">${notes.length?notes.join(' · ')+'. ':''}ללא מחיר זמין נשמר מחיר הבסיס. האומדן אינו נשמר בעדכונים.</div>
   </div></section>`;
 }
 function wireEst(root){
   root.querySelectorAll('[data-est]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.est==='close'){EST=null;estErr='';pageCache={};viewHome();return}
-    if(estBusy)return;const version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
-    try{await runEstimate()}catch(e){if(version!==estimateVersion)return;estErr=e.message==='key'?'מפתח Finnhub נדחה. אפשר לבדוק אותו בהגדרות ← מפתחות API.':e.message==='rate'?'יותר מדי בקשות לשירות המחירים. נסו שוב בעוד דקה.':'לא הצלחתי לחשב כרגע. בדקו את החיבור ונסו שוב.'}
+    if(estBusy)return;const force=!!EST,version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
+    try{await runEstimate(force)}catch(e){
+      if(version!==estimateVersion)return;
+      estErr=e.message==='future'?'תאריך העדכון האחרון בעתיד. בדקו את התאריך.':'לא ניתן לחשב כעת. נסו שוב.';
+    }
     if(version!==estimateVersion)return;estBusy=false;pageCache={};if(tab==='home'&&!stack.length)viewHome();
   });
 }
@@ -3584,12 +3674,30 @@ function parseStatement(pages){
     if(!period){const m=head.match(/Statement Period[:\s]+\w+ \d+\s*-\s*(\w+ \d+, \d{4})/);if(m)period=m[1]}
     for(const raw of lines){
       const t=raw.trim();if(!t)continue;
-      const end=t.match(/^ENDING ACCOUNT VALUE\s+\$?([\d,]+\.\d\d)/);
-      if(end){
-        const roth=/ROTH|IRA/.test(lines.slice(0,14).join(' '));
-        cur={kind:roth?'ira':'ind',total:pdfNum(end[1]),hold:[]};accs.push(cur);inHold=false;flush();continue;
+      // On some statements the chart overlaps the total and PDF.js places its
+      // amounts on a different baseline. Cross-check the total in Holdings.
+      if(/^ENDING ACCOUNT VALUE\b/i.test(t)){
+        flush();
+        const value=t.match(/^ENDING ACCOUNT VALUE\s+\$?([\d,]+\.\d\d)\b/i);
+        const roth=/\b(ROTH|IRA)\b/i.test(lines.slice(0,14).join(' '));
+        cur={kind:roth?'ira':'ind',total:value?pdfNum(value[1]):null,hold:[]};
+        accs.push(cur);inHold=false;continue;
       }
-      if(t==='Holdings'){inHold=true;continue}
+      if(t==='Holdings'){
+        if(!cur)throw Error('חסרה כותרת חשבון לפני פירוט האחזקות.');
+        if(/\b(ROTH|IRA)\b/i.test(head))cur.kind='ira';
+        inHold=true;continue;
+      }
+      if(inHold&&cur&&/^Total Account Value\s*:/i.test(t)){
+        flush();
+        const v=t.match(/:\s*\$?([\d,]+\.\d\d)\b/);
+        if(v){
+          const total=pdfNum(v[1]);
+          if(cur.total!==null&&Math.abs(cur.total-total)>.01)throw Error('סך החשבון בדוח שונה מסיכום האחזקות.');
+          cur.total=total;
+        }
+        inHold=false;continue;
+      }
       if(!inHold||!cur)continue;
       /* the running head and foot repeat on every page and would otherwise be read as part of
          the name of whichever holding is still open across the break */
@@ -3629,7 +3737,7 @@ function parseStatement(pages){
     });
     delete a.hold;
     const sum=a.holdings.reduce((x,h)=>x+h.v,0);
-    if(Math.abs(sum-a.total)>1)
+    if(!Number.isFinite(a.total)||Math.abs(sum-a.total)>.010001)
       throw new Error('הסכום של האחזקות לא מסתדר עם הסך בדוח. ייתכן שזה פורמט חדש.');
   }
   return {period,accounts:accs};
@@ -4008,6 +4116,7 @@ async function importPortfolio(accId,file){
   const pf=a&&a.cur==='USD'?usd:ils;
   try{
     const {hold,subs,date:sdate}=await readHoldings(file);
+    if(subs&&a.cur!=='USD')throw Error('הדוח בדולרים. בחרו חשבון דולרי.');
     const s=summarize(hold),cashTot=hold.filter(isCash).reduce((t,x)=>t+x.v,0);
     const fields=a.fields.map(([k,nm])=>[k,nm]);
     const guess=plinkOf(accId)[0]||(fields.find(([k,nm])=>/שוק ההון|קרנות|השקעות/.test(nm))||fields[fields.length-1])[0];
@@ -4040,9 +4149,9 @@ async function importPortfolio(accId,file){
       const u=S.updates.find(x=>x.date===date);
       const sum=Object.values(vals).reduce((n,v)=>n+v,0);
       setTimeout(async()=>{
-        if(u){ if(confirm('לעדכן את היתרות בעדכון מ-'+dlong(date)+' ל-'+pf(sum)+'?')){if(!await commitEdit(()=>{const next={...u,vals:{...u.vals}};for(const k in vals)next.vals[k]=Math.round(vals[k]);S.updates=S.updates.map(x=>x===u?next:x)}))return;render();toast('היתרות עודכנו')} }
+        if(u){ if(confirm('לעדכן את היתרות בעדכון מ-'+dlong(date)+' ל-'+pf(sum)+'?')){if(!await commitEdit(()=>{const next={...u,vals:{...u.vals}};for(const k in vals)next.vals[k]=Math.round(vals[k]*100)/100;S.updates=S.updates.map(x=>x===u?next:x)}))return;render();toast('היתרות עודכנו')} }
         else if(confirm('אין עדכון יתרות בתאריך הזה. ליצור אחד עם הסכומים?')){closeLayer();
-          const pre={};for(const k in vals)pre[k]=Math.round(vals[k]);
+          const pre={};for(const k in vals)pre[k]=Math.round(vals[k]*100)/100;
           setTimeout(()=>openForm(null,{date,vals:pre}),330);return}
         openPortfolio.filt=null;paintPortfolio(accId);
       },260);
