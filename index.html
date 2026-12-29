@@ -193,6 +193,7 @@ button.row.plain{grid-template-columns:1fr auto 8px}
 
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:14px;background:var(--btn);color:var(--onTint);font-weight:600;font-size:1rem;padding:0 18px;transition:opacity .09s ease-out,transform .09s ease-out}
 .btn.ghost{background:var(--fill);color:var(--tink)}
+@media (prefers-color-scheme:light){.btn.ghost{color:#0058BD}}
 .btn.danger{background:var(--fill);color:var(--down)}
 .btn:active{opacity:.7;transform:scale(.985)}
 .btn[disabled]{opacity:.4}
@@ -457,8 +458,8 @@ svg.pxchart .pxknob{stroke:var(--surface);stroke-width:2;vector-effect:non-scali
 .changeLine{gap:7px;min-height:30px;flex-wrap:wrap;font-size:1.04rem;font-weight:600}
 .changeLine small{font-weight:400;color:var(--muted);font-size:.78rem}
 .changePct{font-size:.85rem;padding:3px 7px;border-radius:8px;background:var(--fill)}
-.changePct.up{background:#34c75920}
-.changePct.down{background:#ff453a1c}
+.changePct.up{background:#34c75914}
+.changePct.down{background:#ff453a12}
 #ch-total{margin:10px -6px 0;position:relative}
 #ch-total .g{stroke:var(--sep);stroke-dasharray:2 4}
 #ch-total .zbtn{left:0;bottom:-4px;width:44px;height:44px;color:var(--tink)}
@@ -751,8 +752,8 @@ button.row.brandRow{grid-template-columns:30px minmax(0,1fr) auto 8px;gap:10px;m
 .insVal{font-family:var(--num);font-size:min(1.45rem,6.3vw);font-weight:700;letter-spacing:-.02em;margin-top:12px;line-height:1.15;direction:ltr;text-align:right;overflow-wrap:anywhere}
 .insSub{margin-top:5px;font-size:.78rem;color:var(--muted);line-height:1.35}
 .insSub b{font-weight:600}
-.ins.peak{--k:#E0A100}.ins.dd{--k:#E5484D}.ins.month{--k:#0A84FF}.ins.year{--k:#5E5CE6}.ins.star{--k:#FF9F0A}.ins.grid{--k:#30B07A}.ins.pie{--k:#BF5AF2}
-@media (prefers-color-scheme:dark){.ins.peak{--k:#FFD60A}}
+.ins.peak{--k:#8F6400}.ins.year{--k:#5452D6}.ins.grid{--k:#1A7A50}.ins.pie{--k:#9A35D0}
+@media (prefers-color-scheme:dark){.ins.peak{--k:#FFD60A}.ins.year{--k:#9D9BFF}.ins.grid{--k:#4CC38A}.ins.pie{--k:#D38BFA}}
 .insName{display:flex;align-items:center;gap:10px;direction:rtl;text-align:start;font-family:inherit}
 .insName .walletIcon{width:34px;height:34px;flex:none}
 .heat{margin-top:12px;display:grid;gap:6px}
@@ -796,7 +797,7 @@ h2.cmpHead{margin:26px 20px 10px;font-size:1.13rem}
 .tl i{position:relative;width:12px;height:12px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 3px var(--k,var(--chev)) inset;--k:var(--chev)}
 .tl.up i{--k:var(--up)}.tl.down i{--k:var(--down)}
 .isPeak .tl i{width:16px;height:16px;background:#F5B300;box-shadow:0 0 0 3px #F5B30040}
-.peakTag{display:inline-block;margin-inline-start:6px;white-space:nowrap;padding:2px 7px;border-radius:7px;background:#F5B30026;color:#A26F00;font-size:.68rem;font-weight:700;vertical-align:1px}
+.peakTag{display:inline-block;margin-inline-start:6px;white-space:nowrap;padding:2px 7px;border-radius:7px;background:#F5B30026;color:#7A5300;font-size:.68rem;font-weight:700;vertical-align:1px}
 @media (prefers-color-scheme:dark){.peakTag{color:#FFD60A;background:#FFD60A22}}
 .entryHead .peakTag{font-size:.7rem}
 @media(max-width:374px){.historyRow{grid-template-columns:20px minmax(0,1fr) auto 8px}.swipeRow+.swipeRow .historyRow:before{right:12px}}
@@ -923,12 +924,66 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .prefs .apisec .subh{margin:0 0 8px}
 .prefs .prefMore{margin-top:12px}
 
+
+/* ================= a computer sized window =================
+   the same app laid out for a wide screen: the tab bar becomes a side bar, the overview uses two
+   columns, an account opens as a panel beside the page and a form as a dialog. Nothing here
+   reaches a phone, also not one held sideways: the window has to be tall as well as wide. */
+@media (min-width:900px) and (min-height:520px){
+  #app{padding:0 236px 48px 0}
+  .view{max-width:760px}
+  .hero .total{font-size:min(3.2rem,var(--fit,11.4vw))}
+  #topbar{right:236px}
+  #tabbar{left:auto;right:0;top:0;bottom:0;width:236px;height:auto;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:14px;padding:26px 14px;pointer-events:auto;border-left:1px solid var(--sep)}
+  #tabbar:before{inset:0;background:var(--surface);opacity:.55}
+  #tabbar>div,#tabbar>.plus,#tabbar.compact>div,#tabbar.compact>.plus{transform:none;box-shadow:none;border:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #tabbar>div{flex:0 0 auto;flex-direction:column;gap:4px;max-width:none;padding:0;border-radius:0}
+  #tabbar>div:before{display:none}
+  #tabbar>div button{flex:0 0 auto;width:100%;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:13px;font-size:.96rem}
+  #tabbar>div button[aria-current=page]{background:var(--pill)}
+  #tabbar>.plus{order:-1;position:relative;z-index:1;flex:0 0 46px;flex-direction:row;width:100%;height:46px;margin:0;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:13px;background:var(--tint)!important;color:#fff;font:600 .96rem var(--txt)}
+  #tabbar>.plus svg{width:19px;height:19px}
+  #tabbar>.plus:after{content:attr(aria-label)}
+  body.layerOpen #tabbar{visibility:visible}
+
+  .scrim{pointer-events:auto}
+  .sheet{right:auto;left:0;width:min(760px,calc(100vw - 236px));box-shadow:0 0 50px #0003;border-right:1px solid var(--sep)}
+  .sheet.modal{inset:40px 0;margin:auto;width:620px;height:fit-content;max-height:calc(100vh - 80px);border-radius:22px;border:1px solid var(--sep);box-shadow:0 24px 70px #0005}
+  .sheet.modal .body{flex:0 1 auto}
+  .sheet.modal header{touch-action:auto}
+  .sheet.modal header .grab{display:none}
+  .toast{right:236px;bottom:28px}
+}
+/* two columns only where both have room; between the sizes the overview stays one column */
+@media (min-width:1160px) and (min-height:520px){
+  .view:has(>.hero){max-width:1180px;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr);grid-template-rows:auto auto auto 1fr;column-gap:12px;align-items:start;padding:20px 12px 0}
+  .view:has(>.hero)>*{grid-column:1}
+  .view:has(>.hero)>.wallet{grid-column:2;grid-row:1/span 4;margin-top:24px}
+  .view:has(>.hero)>.estWrap{margin-top:14px}
+}
+@media (min-width:900px) and (min-height:520px) and (hover:hover){
+  #tabbar>div button:not([aria-current=page]):hover{background:var(--fill)}
+  #tabbar>.plus:hover,.btn:hover{filter:brightness(1.06)}
+  button.row:hover,.walletRow:hover,button.historyRow:hover{background:color-mix(in srgb,var(--fill) 45%,var(--surface))}
+}
+
+/* ---------- from the review: larger type and targets ---------- */
+.heatCells{grid-template-columns:repeat(6,1fr);gap:4px}
+.heatRow{grid-template-columns:1fr;gap:5px}.heatRow+.heatRow{margin-top:8px}
+.hc{aspect-ratio:auto;min-height:44px;gap:3px;padding:5px 0}.hc i,.hc b{font-size:.7rem}
+.hc.pos,.hc.neg{background:color-mix(in srgb,var(--hk) calc(12% + var(--a)*26%),var(--surface))}.hc.pos{--hk:var(--up)}.hc.neg{--hk:var(--down)}
+.hc.pos i,.hc.neg i,.hc.pos b,.hc.neg b{color:var(--ink)}
+.zbtn:after{content:"";position:absolute;inset:-7px}
+.walletRow .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+@media (min-width:900px) and (min-height:520px){.heatCells{grid-template-columns:repeat(12,1fr)}}
+.hc i{color:var(--ink)}.estBtn>span{color:#0058BD}#ca,#cb{color:#0058BD}
+@media (prefers-color-scheme:dark){.estBtn>span,#ca,#cb{color:var(--tink)}}
 </style>
 </head>
 <body>
 <div id="pull" aria-hidden="true"><span class="ring"></span><span class="txt"></span></div>
 <div id="topbar" aria-hidden="true"><span></span></div>
-<div id="app"><div class="view" id="view"></div></div>
+<main id="app"><div class="view" id="view"></div></main>
 <div id="scrim" aria-hidden="true"></div>
 <nav class="tabbar" id="tabbar" hidden><div>
   <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M21 19H3"/></svg>סקירה</button>
@@ -1060,6 +1115,8 @@ const today=()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* a share price has agorot or cents, and a brokerage can hold a fraction of a share */
 const nf2=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nfIn=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const amtIn=v=>nfIn.format(Math.round(num(v)*100)/100);
 const priceF=v=>Math.abs(v)>=1000?nf0.format(Math.round(v)):nf2.format(v);
 const qtyF=v=>v%1?new Intl.NumberFormat('en-US',{maximumFractionDigits:4}).format(v):nf0.format(v);
 const compact=v=>{const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(a>=1e7?1:2)+'M':a>=1e4?(v/1e3).toFixed(a>=1e5?0:1)+'K':nf0.format(v)};
@@ -1088,8 +1145,10 @@ function save(){
   saveChain=saveChain.then(async()=>{
     let data;
     if(key){
+      let body=new TextEncoder().encode(plain);
+      if(canPack())try{body=await gz(body)}catch(e){}      /* no room saved is not a reason to lose a save */
       const iv=crypto.getRandomValues(new Uint8Array(12));
-      const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));
+      const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,body);
       data=JSON.stringify({enc:1,salt:info.salt,iv:b64(iv),ct:b64(ct),pinLen:info.pinLen});
     }else data='{"enc":0,"data":'+plain+'}';
     localStorage.setItem(KEY,data);
@@ -1115,6 +1174,10 @@ async function commitEdit(change,count=true){
     finally{if(S===draft&&!draftSaved){S=before;setConfig(accounts);invalidateData()}}
   }finally{writing=false;document.body.removeAttribute('inert')}
 }
+/* the browser gives a site about five megabytes, and every holdings file repeats most of the one
+   before it, so the data is packed before it is sealed. What was sealed unpacked still opens. */
+const gz=async(bytes,back)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(back?new DecompressionStream('gzip'):new CompressionStream('gzip'))).arrayBuffer());
+const canPack=()=>typeof CompressionStream==='function'&&typeof DecompressionStream==='function';
 async function removeUpdate(date){
   return commitEdit(()=>{
     S.updates=S.updates.filter(x=>x.date!==date);
@@ -1193,7 +1256,8 @@ document.addEventListener('visibilitychange',()=>{
   else {hiddenAt=0;cover(false)}
 });
 window.addEventListener('pagehide',()=>{hiddenAt=Date.now();cover(true)});
-function applyPlain(pt){
+async function applyPlain(pt){
+  const b=new Uint8Array(pt);if(b[0]===0x1f&&b[1]===0x8b)pt=await gz(b,true);
   const d=JSON.parse(new TextDecoder().decode(pt));
   setConfig(d.accounts);S.updates=clean(d.updates);loadPorts(d,true);
 }
@@ -1207,14 +1271,14 @@ async function unlock(pass){
     const kek=await deriveKey(pass,unb64(w.salt));
     const dkRaw=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(w.iv)},kek,unb64(w.ct));
     const dk=await crypto.subtle.importKey('raw',dkRaw,{name:'AES-GCM'},false,['decrypt']);
-    applyPlain(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(raw.iv)},dk,unb64(raw.ct)));
+    await applyPlain(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(raw.iv)},dk,unb64(raw.ct)));
     const salt=crypto.getRandomValues(new Uint8Array(16));
     cryptoKey=await deriveKey(pass,salt);encMeta={salt:b64(salt),pinLen:pinLenOf(pass)};
     await save();
     return;
   }
   const k=await deriveKey(pass,unb64(raw.salt));
-  applyPlain(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(raw.iv)},k,unb64(raw.ct)));
+  await applyPlain(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(raw.iv)},k,unb64(raw.ct)));
   cryptoKey=k;encMeta={salt:raw.salt,pinLen:pinLenOf(pass)};
   if(storedPinLen(raw)!==encMeta.pinLen)save();
 }
@@ -1295,6 +1359,8 @@ function niceTicks(lo,hi,n=4){
 function tickFmt(ticks){const span=ticks[ticks.length-1]-ticks[0];const mx=Math.max(...ticks.map(Math.abs));
   if(mx>=1e6){const d=span/ (ticks.length-1)>=1e5?1:span/(ticks.length-1)>=1e4?2:3;return v=>(v/1e6).toFixed(d)+'M'}
   if(mx>=1e4){const d=span/(ticks.length-1)>=1e3?0:1;return v=>(v/1e3).toFixed(d)+'K'}
+  const st=span/((ticks.length-1)||1);if(st<1){const d=st<.1?3:2;return v=>v.toFixed(d)}
+  if(st%1)return v=>v.toFixed(1);
   return v=>nf0.format(v)}
 /* A chart can hold about two dozen points before they stop being readable. Past that the series
    is thinned rather than cropped: the first and the last are kept, and the points in between are
@@ -1319,10 +1385,12 @@ function sampleEven(pts,max){
 }
 /* line with point markers; y-axis hugs the data (a bit below the lowest, a bit above the highest) */
 let washId=0;
+const deskMQ=matchMedia('(min-width:900px) and (min-height:520px)');
+const desk=()=>deskMQ.matches;
 function lineChart(pts,color,o={}){
   pts=sampleEven(pts,o.max);
   const anim=o.anim!==false;                    /* a chart draws itself in whenever it is opened */
-  const W=o.w||340,H=o.h||170,AX=o.area?42:46,PR=10,T=14,B=24,dark=!!o.dark;   // AX: width reserved for the value axis, on the left
+  const W=o.w||(desk()?640:340),H=o.h||(desk()?250:170),AX=o.area?42:46,PR=10,T=14,B=24,dark=!!o.dark;   // AX: width reserved for the value axis, on the left
   const vs=pts.map(p=>p.v);const {min,max,ticks}=niceTicks(Math.min(...vs),Math.max(...vs));const tf=tickFmt(ticks);
   /* the x axis is time, not position in the list: a month of silence is drawn a month wide, so
      entries made weekly and entries made quarterly no longer look alike. falls back to even
@@ -1340,10 +1408,9 @@ function lineChart(pts,color,o={}){
      rather than by every n-th point; the last one is always labelled */
   const MINLBL=52,lab=[];
   for(let i=0;i<pts.length;i++)if(!lab.length||x(i)-x(lab[lab.length-1])>=MINLBL)lab.push(i);
-  if(lab[lab.length-1]!==pts.length-1){
-    if(x(pts.length-1)-x(lab[lab.length-1])<MINLBL)lab.pop();
-    lab.push(pts.length-1);
-  }
+  /* the last label ends at the edge, so it reaches further back than the others */
+  if(lab[lab.length-1]!==pts.length-1)lab.push(pts.length-1);
+  while(lab.length>2&&x(pts.length-1)-x(lab[lab.length-2])<80)lab.splice(-2,1);
   for(const i of lab){const last_=i===pts.length-1&&pts.length>1;
     s+=`<text x="${last_?W-2:x(i)}" y="${H-7}" text-anchor="${last_?'end':'middle'}">${dshort(pts[i].d)}</text>`}
   s+=`<line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
@@ -1392,7 +1459,7 @@ function pctScale(vals){
   return {min,max,ticks,dec:frac?(step<0.5?2:1):0};
 }
 function pctChart(series,o={}){
-  const W=o.w||340,H=o.h||190,AX=40,PR=10,T=14,B=24;
+  const W=o.w||(desk()?640:340),H=o.h||(desk()?270:190),AX=40,PR=10,T=14,B=24;
   const all=series.flatMap(s=>s.pts);
   if(all.length<2)return '';
   const tms=all.map(p=>Date.parse(p.d));
@@ -1446,7 +1513,7 @@ function wirePct(box,series){
   };
   const onBox=e=>{if(!e.target.closest('button'))move(e)};
   box.addEventListener('pointerdown',onBox);box.addEventListener('pointermove',onBox);
-  out.innerHTML='<span class="flat">גע בגרף כדי לראות תאריך</span>';
+  out.innerHTML='<span class="flat">'+(desk()?'העבירו את העכבר על הגרף כדי לראות תאריך':'גע בגרף כדי לראות תאריך')+'</span>';
 }
 function spark(vs,color){if(vs.length<2)return '';const lo=Math.min(...vs),hi=Math.max(...vs),sp=hi-lo||1;
   const p=vs.map((v,i)=>(3+i*54/(vs.length-1)).toFixed(1)+','+(19-(v-lo)*16/sp).toFixed(1)).join(' ');
@@ -1506,7 +1573,7 @@ function wireChart(box,pts,fmt){
   const svg=box.querySelector('svg.chart'),out=box.querySelector('.readout');if(!svg||!out)return;
   const hit=svg.querySelector('.hit'),cross=svg.querySelector('.cross');const xs=hit.dataset.xs.split(',').map(Number);
   const show=i=>{out.innerHTML=readoutText(pts[i],pts[i-1],fmt)};
-  out.innerHTML='<span class="flat">גע בגרף כדי לראות נקודה</span>';
+  out.innerHTML='<span class="flat">'+(desk()?'העבירו את העכבר על הגרף כדי לראות נקודה':'גע בגרף כדי לראות נקודה')+'</span>';
   const move=e=>{const px=vbX(svg,e);let b=0;xs.forEach((v,i)=>{if(Math.abs(v-px)<Math.abs(xs[b]-px))b=i});
     cross.setAttribute('x1',xs[b]);cross.setAttribute('x2',xs[b]);cross.setAttribute('visibility','visible');show(b)};
   const onBox=e=>{if(!e.target.closest('button'))move(e)};
@@ -1673,8 +1740,8 @@ function drawOverview(root,points){
   root.querySelectorAll('[data-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.range===overviewRange)));
   change.innerHTML=period.length>1?overviewChange(first,last):'<small>עדכון יחיד בטווח הזה</small>';
   const label='הון כולל מ־'+dlong(first.d)+' עד '+dlong(last.d);
-  box.innerHTML=lineChart(period,color,{area:true,max:period.length,label,h:158,maskAmounts:concealOverview})+
-    `<div class="graphFoot">${period.length>1?'גררו על הגרף לצפייה ביתרה':'הוסיפו עדכון נוסף כדי לראות מגמה'}</div>`;
+  box.innerHTML=lineChart(period,color,{area:true,max:period.length,label,h:desk()?290:158,maskAmounts:concealOverview})+
+    `<div class="graphFoot">${period.length>1?(desk()?'העבירו את העכבר על הגרף לצפייה ביתרה':'גררו על הגרף לצפייה ביתרה'):'הוסיפו עדכון נוסף כדי לראות מגמה'}</div>`;
   if(offscreen)return;
   zoomable(box,{title:'כל החשבונות',draw:(w,h)=>lineChart(period,color,{w,h,label,maskAmounts:concealOverview}),wire:b=>wireChart(b,period,overviewAmount)});
   if(period.length===1)return;
@@ -1887,9 +1954,10 @@ function openAccount(id,from){
     <div class="big">${ils(v)}</div><div class="stamp"><span>${isUsd?`יתרה בדולר · <bdi class="n">${usd(mvs[n-1])}</bdi>`:'חשבון שקלי'}</span><bdi class="n">${dlong(U[n-1].date)}</bdi></div></div>
   <div class="chips"><div><small>מהעדכון הקודם</small>${n>1?`<b class="${cls(mP)}">${arrow(mP)} ${mmag(mP)}</b> <span class="n ${cls(mP)}">${mvs[n-2]?pct(mP/mvs[n-2],2):''}</span>`:'<b class="flat">—</b>'}</div>
   <div><small>מתחילת המעקב</small>${n>1?`<b class="${cls(mF)}">${arrow(mF)} ${mmag(mF)}</b> <span class="n ${cls(mF)}">${mvs[0]?pct(mF/mvs[0],2):''}</span>`:'<b class="flat">—</b>'}</div></div>
-  <section><h2>שינוי בין העדכונים${isUsd?' <small>בדולרים</small>':''}</h2><div class="panel pad" id="ch-acc">${lineChart(mpts,acol(a.color),{label:a.name})}<p class="readout"></p></div></section>
+  <section><h2>יתרה לאורך זמן${isUsd?' <small>בדולרים</small>':''}</h2><div class="panel pad" id="ch-acc">${lineChart(mpts,acol(a.color),{label:a.name})}<p class="readout"></p></div></section>
 `;
-  const tr=a.fields.filter(f=>f[3]);
+  /* a component that is practically the whole account would draw the same line again */
+  const tr=a.fields.filter(f=>f[3]&&U.some((u,i)=>Math.abs(mvs[i]-u.vals[f[0]]*q)>Math.abs(mvs[i])*.05));
   tr.forEach((f,i)=>{h+=`<section><h2>${esc(f[1])}</h2><div class="panel pad" id="ch-t${i}">${lineChart(U.map(u=>({d:u.date,v:u.vals[f[0]]*q})),acol(a.color),{label:f[1]})}<p class="readout"></p></div></section>`});
   h+=`<section><h2>פירוט היתרות <small>עדכון אחרון</small></h2><div class="panel">`;
   const last=U[n-1],prev=U[n-2];const f=isUsd?usd:ils;
@@ -2051,7 +2119,7 @@ function openForm(date,pre){
   for(const a of ACCOUNTS){
     h+=`<div class="grp moneyGroup" style="--brand:${acol(a.color)}"><h3>${accountIcon(a)}<span>${esc(a.name)}</span>${a.cur==='USD'?'<small>בדולרים</small>':'<small>בש״ח</small>'}</h3>`;
     /* the iOS decimal pad has no minus key, and an overdraft is a real balance */
-    for(const [k,nm] of a.fields)h+=`<div class="fld amountField"><label for="f-${esc(k)}">${esc(nm)}</label><div class="inl"><input id="f-${esc(k)}" data-k="${esc(k)}" inputmode="decimal" autocomplete="off" value="${f.vals[k]===''?'':num(f.vals[k])}" placeholder="0"><button type="button" class="neg" data-neg="${esc(k)}" aria-label="החלפת סימן ל${esc(nm)}">±</button></div></div>`;
+    for(const [k,nm] of a.fields)h+=`<div class="fld amountField"><label for="f-${esc(k)}">${esc(nm)}</label><div class="inl"><input id="f-${esc(k)}" data-k="${esc(k)}" inputmode="decimal" autocomplete="off" value="${f.vals[k]===''?'':amtIn(f.vals[k])}" placeholder="0"><button type="button" class="neg" data-neg="${esc(k)}" aria-label="החלפת סימן ל${esc(nm)}">±</button></div></div>`;
     if(a.id===rateAcc)h+=`<div class="fld"><label for="f-rate">שער דולר<small>USD/ILS ביום העדכון</small></label><div class="inl"><input id="f-rate" inputmode="decimal" autocomplete="off" value="${f.rate||''}" placeholder="3.160"><button type="button" id="getrate">רענון</button></div></div><p class="hint" id="ratehint">השער נמשך לבד לפי התאריך. שער נוכחי: <b id="liverate2" class="n">—</b></p>`;
     if(plinkOf(a.id).length){
       /* an update being edited may already carry a holdings snapshot of that date; it is named here,
@@ -2069,7 +2137,9 @@ function openForm(date,pre){
     /* values the form does not show (a component switched off) ride along untouched */
     const keep={};if(editing)for(const k in editing.vals)if(!FIELDS.includes(k))keep[k]=editing.vals[k];
     const u={date:$('#f-date').value,rate:$('#f-rate')?num($('#f-rate').value):0,vals:keep};
-    layer.querySelectorAll('input[data-k]').forEach(i=>u.vals[i.dataset.k]=num(i.value));return u};
+    /* an amount shown rounded and left alone is kept to its last digit */
+    layer.querySelectorAll('input[data-k]').forEach(i=>{const k=i.dataset.k,v=num(i.value),o=f.vals[k];u.vals[k]=o!==''&&num(amtIn(o))===v?num(o):v});
+return u};
   const upd=()=>{
     layer.querySelectorAll('#frm input[data-k]').forEach(input=>{
       input.closest('.amountField').classList.toggle('longValue',input.value.length>10);
@@ -2078,6 +2148,11 @@ function openForm(date,pre){
   };
   rollMem.fsum=undefined;upd();
   layer.querySelector('#frm').addEventListener('input',upd);
+  /* thousands are grouped while a field rests, and plain while it is being typed in */
+  layer.querySelectorAll('#frm input[data-k]').forEach(i=>{
+    i.addEventListener('focus',()=>{i.value=i.value.replace(/,/g,'')});
+    i.addEventListener('blur',()=>{if(/^-?[\d,]+(\.\d*)?$/.test(i.value.trim()))i.value=amtIn(num(i.value));upd()});
+  });
   layer.querySelectorAll('[data-neg]').forEach(b=>b.onclick=()=>{
     const i=byId('f-'+b.dataset.neg);if(!i)return;
     const t=i.value.trim();
@@ -2137,9 +2212,9 @@ function openForm(date,pre){
         if(subs&&keys.length>=subs.length){
           const vals={};
           subs.forEach((x,i)=>{vals[keys[i]]=(vals[keys[i]]||0)+x.total});
-          for(const k in vals)if(byId('f-'+k))byId('f-'+k).value=Math.round(vals[k]*100)/100;
+          for(const k in vals)if(byId('f-'+k))byId('f-'+k).value=amtIn(vals[k]);
         }else if(keys[0]&&byId('f-'+keys[0])){
-          byId('f-'+keys[0]).value=Math.round(summarize(hold).total*100)/100;
+          byId('f-'+keys[0]).value=amtIn(summarize(hold).total);
         }
         upd();
         keptTxt=hold.filter(x=>!isCash(x)).length+' אחזקות · '+pf(summarize(hold).total);
@@ -2702,7 +2777,7 @@ function wireScrub(box,pts){
   for(const ev of ['pointerup','pointercancel','pointerleave'])area.addEventListener(ev,()=>{if(on){on=false;rest()}});
 }
 /* no axes, no grid, no markers — just the line, its baseline and a fill under it */
-function pxChart(pts,col,label,W=358,H=170){
+function pxChart(pts,col,label,W=desk()?640:358,H=desk()?250:170){
   const PADY=10;
   const vs=pts.map(p=>p.v);
   let lo=Math.min(...vs),hi=Math.max(...vs);
@@ -3176,6 +3251,14 @@ function openImport(){
   $('#ipaste').onclick=()=>run($('#itext').value);
 }
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* crossing between the phone and the computer layout redraws the page: the charts are drawn for
+   the width they get. An open form keeps what was typed; the page behind it waits for it. */
+deskMQ.addEventListener('change',()=>{pageCache={};if(!document.querySelector('.lock')&&!stack.length)render()});
+/* a computer has a keyboard: Escape does what the back or cancel button of the top page does */
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.defaultPrevented||!stack.length||document.querySelector('.zoom,.lock'))return;
+  const b=stack[stack.length-1].el.querySelector('header [data-close]');if(b){e.preventDefault();b.click()}
+});
 /* A spring, not a timed animation: it starts from wherever the surface is right now and
    carries the finger's velocity, so a page can be grabbed and reversed mid-flight. */
 const TICK={live:new Set(),raf:0,last:0};
@@ -3261,13 +3344,16 @@ function openLayer(html,push,origin){
       underZoom(under,e);
       return;
     }
-    el.style.transform=kind==='push'?`translateX(${(-(1-p)*100).toFixed(3)}%)`:`translateY(${((1-p)*100).toFixed(3)}%)`;
-    sc.style.opacity=(p*(kind==='push'?.1:.4)).toFixed(3);
+    const v=layerVals(L,p);
+    el.style.transform=p>=1&&kind==='modal'?'':v.t;el.style.opacity=v.o===1?'':v.o.toFixed(3);
+    sc.style.opacity=v.so.toFixed(3);
     if(kind==='push')underTx(under,p);
   };
-  const s=Spring(set);s.jump(0);
+  const L={el,sc,set,kind,under,origin};
+  const s=L.s=Spring(set);s.jump(0);
   el.style.willChange=origin?'transform,opacity':'transform';
-  const L={el,sc,s,set,kind,under,origin};stack.push(L);
+  stack.push(L);
+  sc.onclick=()=>{if(kind==='push'&&stack[stack.length-1]===L)closeLayer()};
   /* inserting a full screen and animating it in the same frame makes the first frames of the
      motion compete with laying it out. Give the browser that frame, then move. */
   const go=()=>{
@@ -3290,6 +3376,7 @@ function layerVals(L,p){
     if(e>=.995)return {t:'none',o:1,so:.1};
     const k=.94+.06*e,o=(1-e)*.5;
     return {t:`translate3d(0,${(origin.dy*o).toFixed(1)}px,0) scale(${k.toFixed(4)})`,o:Math.min(1,e*2.6),so:p*.1}}
+  if(kind==='modal'&&desk())return {t:`translateY(${((1-p)*28).toFixed(2)}px) scale(${(.97+.03*p).toFixed(4)})`,o:Math.max(0,Math.min(1,p)),so:p*.4};
   return {t:kind==='push'?`translateX(${(-(1-p)*100).toFixed(3)}%)`:`translateY(${((1-p)*100).toFixed(3)}%)`,o:1,so:p*(kind==='push'?.1:.4)};
 }
 function layerAnim(L,from,to,r,done){
@@ -3460,6 +3547,13 @@ function lockScreen(){
     code+=k;paint();
     if(code.length===len)go(code);
   });
+  const onKey=e=>{
+    if(!el.isConnected){document.removeEventListener('keydown',onKey);return}
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    const k=e.key==='Backspace'?'⌫':/^[0-9]$/.test(e.key)?e.key:'';if(!k)return;
+    e.preventDefault();const b=pad.find(x=>x.dataset.k===k);if(b&&!b.disabled)b.click();
+  };
+  document.addEventListener('keydown',onKey);
 }
 /* changing or removing the lock asks for the code in force, so a phone left unlocked for a
    moment cannot be stripped of it */
@@ -4058,7 +4152,7 @@ function openHolding(accId,id){
       wireChart(px,dat.pts,pxFmt());
       /* wireChart opens on the last point, which the headline already states; leave the line for
          the reader's own finger instead of saying the same number twice */
-      const ro=px.querySelector('.readout');if(ro)ro.innerHTML='<span class="flat">גע בגרף כדי לראות נקודה</span>';
+      const ro=px.querySelector('.readout');if(ro)ro.innerHTML='<span class="flat">'+(desk()?'העבירו את העכבר על הגרף כדי לראות נקודה':'גע בגרף כדי לראות נקודה')+'</span>';
       const p0=dat.pts[0].v,dd=dat.pts[dat.pts.length-1].v-p0,c0=cls(dd,p0);
       const fcol=c0==='up'?'var(--up)':c0==='down'?'var(--down)':'var(--muted)';
       zoomable(px,{title:x.name,draw:(W,H)=>lineChart(dat.pts,fcol,{w:W,h:H,label:'מחיר '+x.name}),wire:b=>wireChart(b,dat.pts,pxFmt())});
@@ -4208,7 +4302,10 @@ function treemapBody(){
     cat:()=>CATS.map(([k,l])=>({k,label:l,sub:'',v:hs.filter(h=>catOf(h)===k).reduce((n,h)=>n+h.ils,0),col:catCol(k),hollow:catHollow(k)})).filter(g=>g.v>0),
     acc:()=>visAcc().map(a=>({k:a.id,label:a.short,sub:'',v:hs.filter(h=>h.acc.id===a.id).reduce((n,h)=>n+h.ils,0),col:acol(a.color)})).filter(g=>g.v>0)
   };
-  const items=groups[treeBy]().filter(g=>g.v>0).sort((a,b)=>b.v-a.v);
+  let items=groups[treeBy]().filter(g=>g.v>0).sort((a,b)=>b.v-a.v);
+  /* tiles too small to read or to press become one */
+  const tail=treeBy==='sec'?items.filter(g=>g.v/tot<.008):[];
+  if(tail.length>2)items=[...items.filter(g=>!tail.includes(g)),{k:'rest',label:'עוד '+tail.length,sub:'',v:tail.reduce((n,g)=>n+g.v,0),col:'#6B7280',full:'עוד '+tail.length+' ניירות קטנים'}].sort((a,b)=>b.v-a.v);
   const W=100,H=treeBy==='sec'?118:76;      /* a percentage box, so it fills whatever width it gets */
   const tiles=squarify(items.map(g=>({v:g.v,g})),0,0,W,H,[]);
   const fmtp=v=>(v/tot*100);
