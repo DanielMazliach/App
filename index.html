@@ -2128,7 +2128,7 @@ function openForm(date,pre){
       const sv=editing?(S.ports[a.id]||[]).find(x=>x.date===editing.date):null;
       const svh=sv&&sv.hold,svf=a.cur==='USD'?usd:ils;
       const svtxt=sv?(svh?svh.filter(x=>!isCash(x)).length+' אחזקות · '+svf(summarize(svh).total):'צילום שמור'):'';
-      h+=`<input type="file" id="af-${esc(a.id)}" accept=".xlsx,.csv,.txt,.pdf" hidden><div class="fld"><label for="af-${esc(a.id)}">קובץ אחזקות<small id="as-${esc(a.id)}"${sv?' class="on"':''}>${sv?esc(svtxt):'לא חובה'}</small></label><div class="inl"><label class="atbtn" for="af-${esc(a.id)}" id="al-${esc(a.id)}">${sv?'החלפה':'צירוף קובץ'}</label><button type="button" class="atrm" id="ar-${esc(a.id)}"${sv?'':' hidden'}>מחיקה</button></div></div>`;
+      h+=`<input type="file" id="af-${esc(a.id)}" accept=".xlsx,.xls,.csv,.txt,.pdf" hidden><div class="fld"><label for="af-${esc(a.id)}">קובץ אחזקות<small id="as-${esc(a.id)}"${sv?' class="on"':''}>${sv?esc(svtxt):'לא חובה'}</small></label><div class="inl"><label class="atbtn" for="af-${esc(a.id)}" id="al-${esc(a.id)}">${sv?'החלפה':'צירוף קובץ'}</label><button type="button" class="atrm" id="ar-${esc(a.id)}"${sv?'':' hidden'}>מחיקה</button></div></div>`;
     }
     h+=`</div>`}
   if(editing)h+=`<section><button type="button" class="btn danger" id="del">מחיקת העדכון</button></section>`;
@@ -3741,9 +3741,23 @@ function parseCsv(txt){
   if(f!==''||row.length){row.push(f);rows.push(row)}
   return rows.map(r=>r.map(v=>{const t=v.trim();if(t==='')return null;const n=+t.replace(/,/g,'');return Number.isFinite(n)&&/^[-+]?[\d,]*\.?\d+$/.test(t)?n:t}));
 }
+/* a bank's ".xls" is often a web page holding a table, under an Excel name. It is read as inert
+   text: a parsed document runs no script and loads nothing. */
+function sheetPage(buf){
+  const u=new Uint8Array(buf);
+  if(u[0]===0x50&&u[1]===0x4b)return null;                               /* a real xlsx */
+  if(u[0]===0xd0&&u[1]===0xcf)throw new Error('זה קובץ אקסל ישן. פתחו אותו ב-Excel ושמרו כ-xlsx.');
+  const enc=u[0]===0xff&&u[1]===0xfe?'utf-16le':u[0]===0xfe&&u[1]===0xff?'utf-16be':u[1]===0&&u[0]===0x3c?'utf-16le':'utf-8';
+  let t=new TextDecoder(enc).decode(u);
+  if(enc==='utf-8'&&t.includes('\ufffd'))t=new TextDecoder('windows-1255').decode(u);
+  if(!/<table[\s>]/i.test(t))return null;
+  return [...new DOMParser().parseFromString(t,'text/html').querySelectorAll('tr')].map(r=>[...r.cells].map(c=>c.textContent.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim()));
+}
 async function readSheet(file){
   if(/\.(csv|txt|tsv)$/i.test(file.name))return parseCsv(await file.text());
-  const z=await unzip(await file.arrayBuffer());
+  const buf=await file.arrayBuffer();
+  const page=sheetPage(buf);if(page)return page;
+  const z=await unzip(buf);
   let target='xl/worksheets/sheet1.xml';
   try{
     const wb=new DOMParser().parseFromString(await zipText(z,'xl/workbook.xml'),'application/xml');
@@ -4078,7 +4092,7 @@ function portfolioBody(accId){
   const pf=a&&a.cur==='USD'?usd:ils;
   const mag=v=>pf(Math.abs(v)),sgn=v=>signedBy(v,pf);        /* a brokerage abroad reports in its own currency */
   const list=portsOf(accId),last=list[list.length-1],prev=list[list.length-2];
-  const inp=PRIV()?'':`<input type="file" id="pfile" accept=".xlsx,.csv,.txt,.pdf" hidden>`;
+  const inp=PRIV()?'':`<input type="file" id="pfile" accept=".xlsx,.xls,.csv,.txt,.pdf" hidden>`;
   if(!last||!last.hold)
     return inp+`<div class="empty"><h2>${last?'אין פירוט לצילום הזה':'עוד לא הועלה קובץ'}</h2><p>העלו את קובץ האחזקות שייצאתם מ${esc(a.short)} (‎.xlsx‎ או ‎.csv‎). הקובץ נקרא במכשיר ולא נשלח לשום מקום.</p><label class="btn" style="cursor:pointer" for="pfile">בחירת קובץ</label></div>`;
   const allHold=last.hold;
