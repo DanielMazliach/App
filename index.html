@@ -858,6 +858,15 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .estWrap{margin:6px 16px 4px}
 .estBtn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:22px;background:var(--pill);color:var(--tink);font:600 .94rem var(--txt);cursor:pointer}
 .estBtn:disabled{opacity:.7}
+.autoSummary{width:100%;display:flex;align-items:center;justify-content:space-between;border:0;border-radius:18px;background:var(--surface);color:var(--ink);text-align:right;padding:12px 14px;gap:8px;margin-bottom:7px;box-shadow:inset 0 0 0 1px var(--line)}
+.autoSummary>span{display:grid;min-width:0;gap:4px;flex:1}
+.autoSummary b{font-size:.85rem;color:var(--tink);font-weight:650}
+.autoSummary small,.autoNote{font-size:.76rem;color:var(--muted);line-height:1.35}
+.autoSummary>bdi{font-size:1.04rem;font-weight:700;max-width:48%;overflow-wrap:anywhere}
+.autoSummary i{font-size:1.2rem;direction:ltr;color:var(--muted);font-style:normal}
+.autoNote{text-align:center;margin:6px 0 10px}
+.autoSummary + .estPick{grid-template-columns:1fr}
+.autoSummary + .estPick button[data-est="prior"]{display:none}
 .estPick{display:grid;grid-template-columns:1.15fr 1fr;gap:6px}
 .estPick .estBtn{font-size:.86rem;padding:4px;gap:4px}
 .estPick .estBtn svg{flex-shrink:0}
@@ -1300,6 +1309,7 @@ async function unlock(pass){
 /* merge: a restore brings in what the backup holds and leaves alone what it does not, so loading
    an older file cannot wipe a newer snapshot or the API keys. boot and unlock pass fresh=true. */
 function loadPorts(d,fresh){
+  if(fresh||typeof d.autoClose==='boolean')S.autoClose=d.autoClose!==false;
   if(fresh){S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.audit={};S.nav={};S.proxy={};S.tick={};S.rec={};S.fh='';S.td=''}
   S.audit=cleanAudit(d.audit,S.audit);
   if(fresh||'priv' in d)S.priv=!!d.priv;
@@ -1863,6 +1873,7 @@ function viewHome(){
   if(!concealOverview)paintRolls();
   drawOverview(root,points);
   wireEst(root);
+  if(!offscreen)queueDaily();
   root.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{
     if(overviewRange===b.dataset.range)return;
     overviewRange=b.dataset.range;pageCache={};viewHome();
@@ -2651,6 +2662,12 @@ function openCmpCfg(){
 function viewSettings(){
   setTop('הגדרות');
   if(!offscreen)setTimeout(()=>{if(tab!=="settings")return;wireFolds(view,(id,open)=>{if(id==='apis')viewSettings.apiOpen=open});const k=$('#fhkey');if(k)k.onchange=async()=>{quoteMemo.clear();await commitEdit(()=>{S.fh=keyClean(k.value)},false);k.value=S.fh};
+    const auto=$('#autoClose');
+    if(auto)auto.onclick=async()=>{
+      if(!await commitEdit(()=>{S.autoClose=S.autoClose===false},false))return;
+      auto.setAttribute('aria-checked',S.autoClose!==false?'true':'false');
+      queueDaily();
+    };
     const t=$('#tdkey');if(t)t.onchange=async()=>{quoteMemo.clear();await commitEdit(()=>{S.td=keyClean(t.value)},false);t.value=S.td;PX={}}},0);
   const m=meta();const locked=!!cryptoKey;const p=PRIV();
   view.innerHTML=`<div class="prefs"><div class="pagehead"><h1>הגדרות</h1></div>
@@ -2677,6 +2694,8 @@ function viewSettings(){
   <section id="lockBlock" class="prefMore"><details class="panel"><summary>קוד גישה ונעילה</summary><div class="pad"><p style="margin:0 0 12px;font-size:0.8529rem;color:var(--ink2)">${locked?'האפליקציה נעולה בקוד, והנתונים שמורים מוצפנים במכשיר. הקוד נדרש בפתיחה, ושוב אחרי שהאפליקציה הייתה ברקע יותר משתי דקות.':'אפשר לנעול את האפליקציה בקוד. הנתונים יישמרו מוצפנים, ובלי הקוד אי אפשר לשחזר אותם.'}</p>
   <div class="stackbtns">${locked?'<button class="btn ghost" data-act="locknow">נעילה עכשיו</button><button class="btn ghost" data-act="setpass">החלפת קוד</button><button class="btn ghost" data-act="rmpass">ביטול הנעילה</button>':'<button class="btn ghost" data-act="setpass">הגדרת קוד נעילה</button>'}</div></div></details></section>
   ${p?'':`<section class="apisec panel prefMore">${foldHead('apis','מקורות מידע ומפתחות API','',!!viewSettings.apiOpen)}<div id="apis" ${viewSettings.apiOpen?'':'hidden'}>
+  <div class="panel"><div class="row plain"><span><span class="nm">איסוף שערי סוף יום</span><div class="sub">אוטומטית לאחר פתיחת האפליקציה</div></span><span class="val"><button type="button" class="sw" role="switch" aria-label="איסוף שערי סוף יום" id="autoClose" aria-checked="${S.autoClose!==false}"><i></i></button></span></div></div>
+  <p class="hint">סימולים נשלחים לספקי המחירים שהגדרתם. האיסוף משתמש במכסת הבקשות הקיימת וזמין רק כשהאפליקציה פתוחה, לא נעולה ומחוץ למצב פרטי. כיסוי תל אביב תלוי בהרשאות הספק.</p>
   <h3 class="subh">Finnhub · מחירים והמלצות</h3><div class="panel">
   <div class="fld wide"><label for="fhkey">מפתח API</label><input id="fhkey" type="password" value="${esc(S.fh)}" placeholder="finnhub.io" autocomplete="off" spellcheck="false"></div>
   </div><div class="stackbtns" style="margin-top:10px"><button class="btn ghost" data-act="recall">רענון כל ההמלצות</button></div>
@@ -2871,6 +2890,113 @@ function priceBlock(x,accId){
    everything else keeps its value from the last update. */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let EST=null,estBusy=false,estErr='';
+// One calculation per valuation date and portfolio revision. No timer while locked.
+let dailyRequests=[];
+const dailyMiss=new Map();
+const dailyClose={result:null,job:null,delay:0,recheck:0,error:'',retryAt:0};
+function clearDaily(){
+  clearTimeout(dailyClose.delay);clearTimeout(dailyClose.recheck);
+  dailyMiss.clear();dailyClose.job=null;dailyClose.result=null;dailyClose.error='';dailyClose.retryAt=0;
+}
+function readyForClose(){
+  return S.autoClose!==false&&!PRIV()&&!writing&&!document.hidden&&!document.querySelector('.lock')&&
+    S.updates.length>0&&!coverEl&&!offscreen;
+}
+function dailySummary(){
+  if(S.autoClose===false||PRIV())return '';
+  const e=dailyClose.result?.day===priorDate()?dailyClose.result:null;
+  if(!e){
+    if(!dailyClose.job&&!dailyClose.error)return '';
+    return `<p class="autoNote" role="status">${dailyClose.job?'בודק אוטומטית את שערי סוף היום…':esc(dailyClose.error)}</p>`;
+  }
+  const cnt=e.holdN-e.priced;
+  let note=e.holdN?`שער ישיר ל־${e.priced} מתוך ${e.holdN}`:e.hasFX?'לפי שער המטבע האחרון הזמין':'לפי היתרה האחרונה';
+  if(cnt)note+=' · '+(e.approximated?e.approximated+' באומדן עקיף':'כיסוי חלקי');
+  const stamp=e.dates.length?dshort(e.dates[0])+(e.dates[e.dates.length-1]!==e.dates[0]?'–'+dshort(e.dates[e.dates.length-1]):''):'';
+  if(e.resumeAt)note+=' · ממשיך אוטומטית';
+  const empty=!e.resumeAt&&e.holdN&&!e.priced&&!e.approximated&&!e.hasFX;
+  return `<button type="button" class="autoSummary" data-est="prior">
+    <span><b>אומדן לאתמול · ${dshort(e.day)}</b><small>${empty?'אין שער חדש · נשמרה היתרה':note}${stamp?' · <bdi>'+stamp+'</bdi>':''}</small></span>
+    <bdi class="n">${concealOverview?'••••':ils(e.total)}</bdi><i aria-hidden="true">‹</i></button>`;
+}
+function paintDaily(){
+  pageCache={};
+  if(tab!=='home'||estBusy||PRIV()||offscreen||document.hidden||document.querySelector('.lock'))return;
+  const card=view.querySelector('.estWrap');
+  if(!card||card.querySelector('.estCard')&&EST&&!EST.previous)return;
+  if(card.querySelector('.estCard')&&EST?.previous&&EST.day===priorDate()&&
+    (card.querySelector('details[open]')||!EST.automatic))return;
+  const u=sorted().pop();if(!u)return;
+  card.outerHTML=estHTML(calc(u));wireEst(view);
+}
+function queueDaily(ms=450){
+  clearTimeout(dailyClose.delay);
+  if(S.autoClose===false||PRIV()||!S.updates.length||document.hidden)return;
+  dailyClose.delay=setTimeout(()=>syncDaily().catch(()=>{}),ms);
+}
+function scheduleCloseCheck(){
+  clearTimeout(dailyClose.recheck);
+  if(!readyForClose())return;
+  const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const get=t=>Number(stamp.find(x=>x.type===t).value);
+  const untilMidnight=86400-get('hour')*3600-get('minute')*60-get('second');
+  // Hourly guard handles DST. An unchanged date doesn't trigger market requests.
+  let wait=Math.min(3600000,Math.max(2000,1000*untilMidnight+1500));
+  if(dailyClose.retryAt>Date.now())wait=Math.min(wait,dailyClose.retryAt-Date.now()+100);
+  dailyClose.recheck=setTimeout(()=>queueDaily(0),wait);
+}
+async function syncDaily(){
+  if(!readyForClose())return;
+  if(estBusy||stack.length){queueDaily(3000);return}
+  const date=priorDate(),version=estimateVersion;
+  if(dailyClose.job)return dailyClose.job;
+  if(dailyClose.result?.day!==date){
+    dailyClose.result=null;
+    if(EST?.previous&&EST.day!==date)EST=null;
+  }
+  if(!S.updates.some(u=>u.date<=date)){
+    dailyClose.error='אין עדכון יתרה עד אתמול';paintDaily();scheduleCloseCheck();return;
+  }
+  if(dailyClose.result&&(!dailyClose.retryAt||dailyClose.retryAt>Date.now())){
+    paintDaily();scheduleCloseCheck();return;
+  }
+  if(!dailyClose.result&&dailyClose.retryAt>Date.now()){scheduleCloseCheck();return}
+  const same=()=>version===estimateVersion&&readyForClose()&&priorDate()===date;
+  dailyClose.error='';
+  const task=Promise.resolve().then(async()=>{
+    if(!same())return;
+    const result=await runEstimate(false,true,true);
+    if(!result||!same())return;
+    dailyClose.result=result;
+    if(EST?.previous&&EST.day===date&&!estBusy&&!view.querySelector('.estCard details[open]'))EST=result;
+    const gaps=result.holdN>result.priced||result.needFX&&!result.hasFX||result.dates.some(d=>d<date);
+    dailyClose.retryAt=result.resumeAt||(gaps?Date.now()+3*3600000:0);
+    if(result.record.quotes.length)await keepEstimate(result);
+  }).catch(()=>{
+    if(!same())return;
+    dailyClose.error='עדכון שערי הנעילה לא הושלם. אפשר לנסות שוב.';
+    dailyClose.retryAt=Date.now()+15*60000;
+  }).finally(()=>{
+    if(dailyClose.job!==task)return;
+    dailyClose.job=null;
+    if(version!==estimateVersion)return;
+    if(!same()){if(readyForClose())queueDaily();return}
+    paintDaily();scheduleCloseCheck();
+  });
+  dailyClose.job=task;
+  paintDaily();
+  return task;
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearTimeout(dailyClose.delay);clearTimeout(dailyClose.recheck)}
+  else queueDaily();
+});
+window.addEventListener('pageshow',()=>queueDaily());
+window.addEventListener('online',()=>{
+  dailyMiss.clear();if(dailyClose.retryAt)dailyClose.retryAt=Date.now();
+  queueDaily();
+});
+
 const EST_FRESH=15*60*1000;
 
 const quoteMemo=new Map();
@@ -2885,7 +3011,7 @@ function cachedFetch(map,key,ms,read){
 }
 let estimateVersion=0;
 function invalidateEstimate(){
-  ++estimateVersion;EST=null;estErr='';estBusy=false;pageCache={};
+  ++estimateVersion;clearDaily();EST=null;estErr='';estBusy=false;pageCache={};
 }
 // US prices are dated by trading day, not the local time of the request.
 function marketDay(ts,zone="America/New_York"){
@@ -3032,7 +3158,7 @@ function cleanAudit(data,prev={}){
   return out;
 }
 async function keepEstimate(est){
-  if(!est||est!==EST||writing||PRIV()||!est.record)return;
+  if(!est||(est!==EST&&est!==dailyClose.result)||writing||PRIV()||!est.record)return;
   const before=S.audit,after=cleanAudit(est.record,before);
   S.audit=after;
   if(!await save()&&S.audit===after){S.audit=before;est.warnings.push('היסטוריית האומדן לא נשמרה')}
@@ -3348,13 +3474,13 @@ function observedFunds(files,px,day){
   return refs;
 }
 
-async function runEstimate(force=false,previous=false){
+async function runEstimate(force=false,previous=false,background=false){
   const version=estimateVersion,started=today(),day=previous?priorDate():started;
   const U=sorted(),u=previous?U.reverse().find(x=>x.date<=day):U[U.length-1];
   if(previous&&!u)throw Error('noBase');
   if(!u||PRIV())return;
   if(u.date>day)throw Error('future');
-  const current=()=>version===estimateVersion&&!PRIV()&&started===today()&&(!previous||day===priorDate());
+  const current=()=>version===estimateVersion&&(!background||readyForClose())&&!PRIV()&&started===today()&&(!previous||day===priorDate());
   const recent=d=>validDay(d)&&d<=day&&Date.parse(day)-Date.parse(d)<=7*864e5;
   const history=cachedMarket(day),record={quotes:[],predictions:[]};
   const last=calc(u),accounts=visAcc(),files=new Map(),symbols=new Map(),warnings=new Set(),currencies=new Set();
@@ -3382,11 +3508,28 @@ async function runEstimate(force=false,previous=false){
   for(const snap of files.values())for(const p of snap.positions||[]){
     if(p.obs&&!p.id&&p.h.qty>0&&ptypeOf(p.h)!=='bond')p.id=links.get(securityNo(p.h.id))||'';
   }
+  // Pace automatic daily candles and ETF proxies together. Never block an interactive refresh.
+  let resumeAt=0;
+  const readDaily=async (key,read)=>{
+    if(!background)return read();
+    const now=Date.now();
+    if(!current()||(dailyMiss.get(key)||0)>now)return null;
+    dailyRequests=dailyRequests.filter(t=>t>now-60500);
+    if(dailyRequests.length>=8){
+      resumeAt=Math.max(now+1000,dailyRequests[0]+61000);
+      return null;
+    }
+    dailyRequests.push(now);
+    const result=await read();
+    if(!result&&current())dailyMiss.set(key,now+10*60000);
+    return result;
+  };
   const rates=new Map();
   const clock={ILS:marketDay(Date.now(),'Asia/Jerusalem'),USD:marketDay(Date.now())};
   const saved=k=>[...(history.get(k)?.values()||[])].filter(x=>recent(x.date)&&(!previous||x.eod||k.startsWith('FX:')||k.startsWith('ILN:'))).sort((a,b)=>b.date.localeCompare(a.date))[0];
   const fx=Promise.all([...currencies].map(async c=>{
     const k=c==='USD'?day:c+day;
+    if(background&&saved('FX:'+c)?.date===day)return;
     if(force)rateMemo.delete(k);
     try{
       const q=await (c==='USD'?fetchRate(day):cachedFetch(rateMemo,k,EST_FRESH,()=>estimateFX(c,day)));
@@ -3404,7 +3547,8 @@ async function runEstimate(force=false,previous=false){
       const k=provider+':'+p.id+(previous?':eod:'+day:'');
       if(force)quoteMemo.delete(k);
       try{
-        const q=await cachedFetch(quoteMemo,k,EST_FRESH,()=>estimateQuote(p.ticker,provider,p.cur,previous?day:''));
+        const lookup=()=>estimateQuote(p.ticker,provider,p.cur,previous?day:'');
+        const q=await cachedFetch(quoteMemo,k,EST_FRESH,provider==='Twelve Data'?()=>readDaily(k,lookup):lookup);
         if(q&&recent(q.date)&&q.date<=clock[p.cur]){
           for(const close of q.closes||[]){
             if(!recent(close.date)||!acceptedPrice(p,close))continue;
@@ -3426,13 +3570,15 @@ async function runEstimate(force=false,previous=false){
   };
   // Fetch each market/symbol once, even when it appears in several accounts.
   const queue=list.filter(p=>{
-    if(previous&&!force&&saved(p.id)?.date===day)return false;
+    if(previous&&!force&&saved(p.id)?.date===day&&acceptedPrice(p,saved(p.id)))return false;
     if(previous&&p.cur==='ILS'&&p.obs?.[0]?.file&&p.obs[0].date===day&&acceptedPrice(p,p.obs[0]))return false;
     return p.cur==='ILS'?S.td:providers.length;
   });
+  if(background)queue.sort((a,b)=>Number(a.cur==='ILS')-Number(b.cur==='ILS'));
   for(let i=0;i<queue.length;i+=4){
     if(!current())return;
     await Promise.all(queue.slice(i,i+4).map(request));
+    if(resumeAt&&!S.fh)break;
     if(i+4<queue.length&&providers.some(p=>!blocked.has(p)))await sleep(1100);
   }
   await fx;if(!current())return;
@@ -3477,7 +3623,7 @@ async function runEstimate(force=false,previous=false){
       if(!S.td||blocked.has('Twelve Data')){warnings.add('לא נמצאה סדרת מחירים בתיק. אפשר להוסיף מפתח Twelve Data בהגדרות');return}
       if(!models.has(t)){
         if(force)quoteMemo.delete('proxy:'+t);
-        models.set(t,cachedFetch(quoteMemo,'proxy:'+t,EST_FRESH,()=>proxyHistory(t)).catch(()=>null));
+        models.set(t,cachedFetch(quoteMemo,'proxy:'+t,EST_FRESH,()=>readDaily('proxy:'+t,()=>proxyHistory(t))).catch(()=>null));
       }
       p.approx=await estimate(await models.get(t));
       if(!p.approx)warnings.add('אין נתוני מדד או מט״ח מתאימים ל־'+t);
@@ -3593,15 +3739,18 @@ async function runEstimate(force=false,previous=false){
   if(!Number.isFinite(total))throw Error('invalid');
   dates.sort();
   if(previous&&priced+approximated<holdN)warnings.add('חסרים שערים לחלק מהניירות. ניתן להשלים אותם בייבוא קובצי סוף יום');
-  EST={at:Date.now(),previous,day,total,dividends,accuracy,record,approximated,approxV,detail,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,
+  if(resumeAt)warnings.add('שערים נוספים ייבדקו אוטומטית במנה הבאה כשהאפליקציה פתוחה');
+  const result={at:Date.now(),automatic:background,resumeAt,previous,day,total,dividends,accuracy,record,approximated,approxV,detail,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,
     fxDelta,priceDelta,adjustment,older,needFX:!!currencies.size,hasFX:!!rates.size,missing,
     rates:[...rates],warnings:[...warnings],dates,sources:[...sources]};
+  if(!background)EST=result;
+  return result;
 }
 
 function estHTML(lastC){
-  const fresh=EST&&EST.day===(EST.previous?priorDate():today())&&Date.now()-EST.at<EST_FRESH&&(EST.previous||EST.base===lastC.total);
+  const fresh=EST&&EST.day===(EST.previous?priorDate():today())&&Date.now()-EST.at<(EST.previous?3*3600000:EST_FRESH)&&(EST.previous||EST.base===lastC.total);
   if(!fresh){
-    return `<section class="estWrap"><div class="estPick"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
+    return `<section class="estWrap">${dailySummary()}<div class="estPick"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
       <span>${estBusy?'בודק שערים…':'אומדן להיום'}</span></button>
       <button type="button" class="estBtn" data-est="prior" ${estBusy?'disabled':''}><span>אומדן לאתמול</span></button></div>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
@@ -3680,7 +3829,23 @@ function wireEst(root){
     if(b.dataset.est==='close'){EST=null;estErr='';pageCache={};viewHome();return}
     if(estBusy||b.getAttribute('aria-pressed')==='true')return;
     const force=b.dataset.est==='run'&&!!EST,previous=b.dataset.est==='prior'||(force&&EST.previous),version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
-    try{await runEstimate(force,previous);if(version===estimateVersion)await keepEstimate(EST)}catch(e){
+    try{
+      if(previous&&!force&&dailyClose.job)await dailyClose.job;
+      if(version!==estimateVersion||PRIV())return;
+      const prepared=dailyClose.result;
+      if(previous&&!force&&prepared?.day===priorDate()&&Date.now()-prepared.at<3*3600000){
+        EST=prepared;
+      }else{
+        await runEstimate(force,previous);
+        if(version===estimateVersion&&EST){
+          if(previous&&S.autoClose!==false){
+            dailyClose.result=EST;dailyClose.error='';
+            dailyClose.retryAt=Date.now()+3*3600000;
+          }
+          await keepEstimate(EST);
+        }
+      }
+    }catch(e){
       if(version!==estimateVersion)return;
       estErr=e.message==='noBase'?'אין עדכון יתרה עד אתמול. נתונים מהיום לא נכללים באומדן היסטורי.':e.message==='future'?'תאריך העדכון האחרון בעתיד. בדקו את התאריך.':'לא ניתן לחשב כעת. נסו שוב.';
     }
@@ -3850,7 +4015,7 @@ async function shareFile(name,text,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);return true;
 }
 async function doBackup(){if(!S.updates.length){toast('אין עדיין נתונים לגיבוי');return}
-  const startCount=Number(meta().edits)||0;const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,audit:S.audit,nav:S.nav,proxy:S.proxy,tick:S.tick,rec:S.rec},null,1),'application/json');
+  const startCount=Number(meta().edits)||0;const ok=await shareFile(`finance-backup-${today()}.json`,JSON.stringify({app:'finance-tracker',v:4,exported:new Date().toISOString(),accounts:ACCOUNTS,updates:sorted(),ports:S.ports,ptype:S.ptype,plink:S.plink,priv:S.priv,pmask:S.pmask,cmpx:S.cmpx,fh:S.fh,td:S.td,autoClose:S.autoClose!==false,audit:S.audit,nav:S.nav,proxy:S.proxy,tick:S.tick,rec:S.rec},null,1),'application/json');
   if(ok){setMeta({lastBackup:Date.now(),edits:Math.max(0,(Number(meta().edits)||0)-startCount)});toast('הגיבוי יוצא. ודאו שהקובץ נשמר');render()}}
 async function doCsv(){if(!S.updates.length){toast('אין עדיין נתונים לייצוא');return}
   const head=['תאריך',...ACCOUNTS.flatMap(a=>a.fields.map(f=>a.short+' – '+f[1])),'שער דולר','סה״כ הון (₪)'];
@@ -5265,7 +5430,7 @@ document.addEventListener('click',e=>{
       if(!await commitEdit(()=>{S.updates=[];S.ports={};S.ptype={};S.plink={};S.pmask={};S.cmpx={};S.audit={};S.nav={};S.proxy={};S.tick={};S.rec={};S.fh='';S.td='';S.priv=false;PX={};pxErr={};
       setConfig([]);},false))return;quoteMemo.clear();setMeta({edits:0,lastBackup:0});tab='home';render();toast('הנתונים נמחקו')}})[t.dataset.act]?.();
 });
-function start(){$('#tabbar').hidden=false;render();
+function start(){$('#tabbar').hidden=false;render();queueDaily();
   /* quietly top up anything stale, once the screen is up and idle */
   (window.requestIdleCallback||(f=>setTimeout(f,1200)))(()=>{refreshRecs(false).catch(()=>{})});}
 (function boot(){
