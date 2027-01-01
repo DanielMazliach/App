@@ -858,6 +858,20 @@ body.layerOpen #tabbar,body.layerOpen #topbar{visibility:hidden}
 .estWrap{margin:6px 16px 4px}
 .estBtn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;border-radius:22px;background:var(--pill);color:var(--tink);font:600 .94rem var(--txt);cursor:pointer}
 .estBtn:disabled{opacity:.7}
+.estPick{display:grid;grid-template-columns:1.15fr 1fr;gap:6px}
+.estPick .estBtn{font-size:.86rem;padding:4px;gap:4px}
+.estPick .estBtn svg{flex-shrink:0}
+.estModes{display:flex;padding:3px;gap:3px;background:var(--bg);border-radius:14px;margin-bottom:12px}
+.estModes button{flex:1;border:0;color:var(--muted);font-size:.87rem;min-height:37px;background:none;border-radius:11px;font-weight:600}
+.estModes button[aria-pressed="true"]{background:var(--surface);color:var(--tink);box-shadow:0 1px 4px #0001}
+.closeLinks{max-height:196px;overflow:auto;margin:9px 0}
+.closeLinks a{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:43px;color:var(--tink);border-bottom:.5px solid var(--line);font-size:.85rem;text-decoration:none}
+.closeLinks span{overflow-wrap:anywhere;min-width:0}
+.closeLinks bdi{font-size:.76rem;white-space:nowrap;direction:ltr}
+.estFile{display:flex;align-items:center;justify-content:center;min-height:42px;color:var(--tink);font-weight:600;cursor:pointer}
+.estFile:focus-within{outline:2px solid var(--tink)}
+.estFile input{position:absolute;width:1px;height:1px;opacity:0}
+@media(max-width:355px){.estPick .estBtn{font-size:.78rem}.estPick svg{display:none}}
 .estBtn svg,.estBtns svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .estErr{margin:8px 4px 0;font-size:.8rem;color:var(--down);text-align:center}
 .estCard{background:var(--surface);border-radius:22px;padding:14px 16px 15px;box-shadow:inset 0 0 0 1px rgba(30,45,60,.06),0 2px 9px rgba(20,30,55,.04);border:1.5px dashed color-mix(in srgb,var(--tint) 45%,transparent)}
@@ -2878,11 +2892,11 @@ function marketDay(ts,zone="America/New_York"){
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(ts));
   return ['year','month','day'].map(key=>parts.find(x=>x.type===key).value).join('-');
 }
-async function estimateQuote(symbol,provider,cur='USD'){
+async function estimateQuote(symbol,provider,cur='USD',asOf=''){
   const telAviv=cur==='ILS';
   const fh=provider==='Finnhub',ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6500);
   const url=fh?'https://finnhub.io/api/v1/quote?symbol='+encodeURIComponent(symbol)+'&token='+encodeURIComponent(S.fh):
-    'https://api.twelvedata.com/time_series?interval=1day&outputsize=2&symbol='+encodeURIComponent(symbol)+(telAviv?'&mic_code=XTAE':'')+'&apikey='+encodeURIComponent(S.td);
+    'https://api.twelvedata.com/time_series?interval=1day&'+(asOf?'outputsize=8&adjust=none&end_date='+asOf:'outputsize=2&adjust=none')+'&symbol='+encodeURIComponent(symbol)+(telAviv?'&mic_code=XTAE':'')+'&apikey='+encodeURIComponent(S.td);
   try{
     const res=await fetch(url,{signal:ctl.signal,cache:'no-store'});
     const j=res.ok?await res.json():{},status=Number(j.code||res.status);
@@ -2890,20 +2904,28 @@ async function estimateQuote(symbol,provider,cur='USD'){
     if(status===403&&telAviv)throw Error('access');
     if(status===401||status===403)throw Error('key');
     if(!res.ok)return null;
-    const row=!fh&&j.values&&j.values[0];
+    // Accept only dated observations. Finnhub's pc has no session date.
+    const row=!fh&&Array.isArray(j.values)&&j.values.filter(r=>{
+      const d=String(r?.datetime||'').slice(0,10);
+      return validDay(d)&&(!asOf||d<=asOf)&&Number(r.close)>0;
+    }).sort((a,b)=>String(b.datetime).localeCompare(String(a.datetime)))[0];
     if(!fh){
       if(!row||!j.meta)return null;
       if(telAviv){
         if(j.meta.mic_code!=='XTAE'||!['ILA','ILS'].includes(j.meta.currency)||
            String(j.meta.symbol||'').toUpperCase()!==symbol)return null;
-      }else if(j.meta.currency!=='USD')return null;
+      }else if(j.meta.currency!=='USD'||(j.meta.symbol&&j.meta.symbol.toUpperCase()!==symbol))return null;
     }
     // Normalize agorot before multiplying by the share count.
     const price=Number(fh?j.c:row.close)/(telAviv&&j.meta.currency==='ILA'?100:1);
     if(!(price>0&&Number.isFinite(price)))return null;
     if(fh&&(!(j.t>0)||j.t*1000>Date.now()+300000))return null;
     const date=fh?marketDay(j.t*1000):String(row.datetime).slice(0,10);
-    return validDay(date)?{price,date,provider}:null;
+    if(!validDay(date)||(asOf&&date>asOf))return null;
+    const boundary=marketDay(Date.now(),telAviv?'Asia/Jerusalem':'America/New_York');
+    const closes=fh?[]:j.values.map(r=>({date:String(r?.datetime||'').slice(0,10),price:Number(r?.close)/(telAviv&&j.meta.currency==='ILA'?100:1)}))
+      .filter(x=>validDay(x.date)&&x.date<boundary&&(!asOf||x.date<=asOf)&&x.price>0&&Number.isFinite(x.price));
+    return {price,date,provider:asOf&&fh?'Finnhub · עסקה אחרונה':provider,eod:!fh&&date<boundary,closes};
   }finally{clearTimeout(timer)}
 }
 // Derive the unit scale from the statement alone. Never choose a scale based
@@ -3119,7 +3141,86 @@ function fundModel(h){
   const open=/חשופ[הת]? (?:ל)?(?:דולר|מט"ח|מטח)|UNHEDGED|לא מגודר|לא מנוטרל/.test(name);
   return hedge===open?'':(sp?'SPY':'QQQ')+(hedge?'H':'U');
 }
+// End of yesterday in Israel. Calendar arithmetic is independent of DST and the device's timezone.
+function priorDate(now=Date.now()){
+  return new Date(Date.parse(marketDay(now,'Asia/Jerusalem'))-86400000).toISOString().slice(0,10);
+}
+function israeliList(day){
+  const stocks=new Map();
+  for(const a of visAcc()){
+    if(a.cur!=='ILS')continue;
+    const snap=portsRaw(a.id).reverse().find(x=>x.date<=day&&Array.isArray(x.hold));
+    for(const h of snap?.hold||[]){
+      const k=securityNo(h.id);
+      if(k&&estimateCurrency(h.cur)==='ILS'&&!isCash(h))stocks.set(k,h.name||k);
+    }
+  }
+  return stocks;
+}
+function closeLinks(day){
+  const items=israeliList(day);
+  if(!items.size)return '';
+  return `<p class="estNote">פתחו את דף הנייר בבורסה והורידו נתוני סוף יום כ־CSV. לחיצה על שם הנייר גם בוחרת את המספר לייבוא קובץ יחיד. זמינות העמוד תלויה בסוג הנייר.</p>
+    <div class="closeLinks">${[...items].map(([id,name])=>`<a href="https://market.tase.co.il/he/market_data/security/${id}/historical_data/eod" data-security="${id}" rel="noopener noreferrer" target="_blank"><span>${esc(name)}</span><bdi>${id} ↗</bdi></a>`).join('')}</div>`;
+}
+async function readCloseFile(file){
+  if(!/\.(csv|tsv|txt)$/i.test(file.name))return readSheet(file);
+  const raw=new Uint8Array(await file.arrayBuffer());
+  let txt;
+  if(raw[0]===255&&raw[1]===254)txt=new TextDecoder('utf-16le').decode(raw);
+  else try{txt=new TextDecoder('utf-8',{fatal:true}).decode(raw)}
+  catch(e){txt=new TextDecoder('windows-1255').decode(raw)}
+  const header=txt.split(/\r?\n/).find(x=>/תאריך|date/i.test(x)&&/שער|close|price/i.test(x))||'';
+  const delim=header.includes('\t')?'\t':header.includes(';')?';':',';
+  return parseCsv(txt,delim);
+}
+function fileSecurity(name,rows,stocks){
+  const hits=new Set();
+  const add=v=>{const id=securityNo(v);if(id&&stocks.has(id))hits.add(id)};
+  const meta=[];
+  for(const row of rows.slice(0,15)){
+    if(row.some(x=>/תאריך|date/i.test(String(x))))break;
+    meta.push(row.join(' '));
+  }
+  for(const line of meta){
+    const m=line.match(/(?:מס(?:פר|[.׳'])?\s*(?:נייר(?:\s*ערך)?|ני["״]?ע|קרן)|security\s*(?:id|number))\s*[:#-]?\s*(\d{5,8})(?!\d)/i);
+    if(m){
+      const k=securityNo(m[1]);
+      if(!stocks.has(k))throw Error('מספר נייר שאינו באחזקות');
+      hits.add(k);
+    }
+  }
+  for(const t of name.match(/\d+/g)||[])add(t);
+  if(hits.size>1)throw Error('זוהו כמה מספרי נייר שונים');
+  return [...hits][0]||'';
+}
+async function closeBatch(files,unit,day,single){
+  const stocks=israeliList(day),batch=new Map(),out={};
+  for(const file of files){
+    try{
+      const rows=await readCloseFile(file);
+      const detected=fileSecurity(file.name,rows,stocks);
+      const selected=files.length===1?single:'';
+      if(selected&&detected&&selected!==detected)throw Error('מספר הנייר שונה מהבחירה');
+      const archive=new Map();
+      readNav(rows,unit,day,archive,detected||selected);
+      for(const [token,q] of archive){
+        const k=token.split(':')[0];
+        if(!stocks.has(k))continue;
+        if(batch.has(token)&&batch.get(token).price!==q.price)throw Error('שערים סותרים לאותו יום');
+        batch.set(token,q);
+        const old=out[k]||S.nav?.[k];
+        if(!old||q.date>=old.date)out[k]={date:q.date,price:q.price};
+      }
+    }catch(e){throw Error(file.name+' · '+e.message)}
+  }
+  if(!batch.size)throw Error('לא נמצאו שערים לניירות בתיק');
+  return {out,quotes:[...batch.values()]};
+}
+
 function navDate(v){
+  if(validDay(v))return v;
+  v=typeof v==='string'?norm(v).replace(/[ T]00:00(?::00)?$/,''):v;
   if(validDay(v))return v;
   if(typeof v==='number'&&v>=40000&&v<70000)return new Date((Math.floor(v)-25569)*864e5).toISOString().slice(0,10);
   const m=norm(v).match(/^(\d\d?)[.\/-](\d\d?)[.\/-](\d{4})$/);
@@ -3137,9 +3238,9 @@ function readNav(rows,unit,day,archive=null,single=''){
     if(!row)continue;
     if(!head){
       const f=row.map(clean),i=f.findIndex(x=>/^(מספר|מס)(ניירערך|נייר|ניע|נע|קרן)$|^security(id|number)$/.test(x));
-      const j=f.findIndex(x=>/^(שערנעילה|שערסגירה|שעראחרון|שער|מחירפדיון|שערפדיון|מחירנעילה|close|price)(ב?אגורות|ב?אג|ב?שח|₪|ils)?$/.test(x));
+      const j=f.findIndex(x=>/^(שערנעילה|שערסגירה|שעראחרון|שער|מחירפדיון|שערפדיון|מחירנעילה|close|closingprice|closingrate|price)(ב?אגורות|ב?אג|ב?שח|₪|ils|inagorot|agorot|ila)?$/.test(x));
       const d=f.findIndex(x=>/^(תאריך|תאריךשער|תאריךנתונים|תאריךמסחר|מועדשער|יוםמסחר|date)$/.test(x));
-      if((i>=0||single)&&j>=0&&d>=0)head={i,j,d,scale:/אג(ורות)?$/.test(f[j])?100:/שח|₪|ils/.test(f[j])?1:unit};
+      if((i>=0||single)&&j>=0&&d>=0)head={i,j,d,scale:/(אג(ורות)?|agorot|ila)$/.test(f[j])?100:/שח|₪|ils/.test(f[j])?1:unit};
       continue;
     }
     const {i,j,d,scale}=head,k=i>=0?securityNo(row[i]):single,date=navDate(row[d]),price=num(row[j])/scale;
@@ -3247,11 +3348,13 @@ function observedFunds(files,px,day){
   return refs;
 }
 
-async function runEstimate(force=false){
-  const version=estimateVersion,U=sorted(),u=U[U.length-1],day=today();
+async function runEstimate(force=false,previous=false){
+  const version=estimateVersion,started=today(),day=previous?priorDate():started;
+  const U=sorted(),u=previous?U.reverse().find(x=>x.date<=day):U[U.length-1];
+  if(previous&&!u)throw Error('noBase');
   if(!u||PRIV())return;
   if(u.date>day)throw Error('future');
-  const current=()=>version===estimateVersion&&!PRIV()&&day===today();
+  const current=()=>version===estimateVersion&&!PRIV()&&started===today()&&(!previous||day===priorDate());
   const recent=d=>validDay(d)&&d<=day&&Date.parse(day)-Date.parse(d)<=7*864e5;
   const history=cachedMarket(day),record={quotes:[],predictions:[]};
   const last=calc(u),accounts=visAcc(),files=new Map(),symbols=new Map(),warnings=new Set(),currencies=new Set();
@@ -3281,7 +3384,7 @@ async function runEstimate(force=false){
   }
   const rates=new Map();
   const clock={ILS:marketDay(Date.now(),'Asia/Jerusalem'),USD:marketDay(Date.now())};
-  const saved=k=>[...(history.get(k)?.values()||[])].filter(x=>recent(x.date)).pop();
+  const saved=k=>[...(history.get(k)?.values()||[])].filter(x=>recent(x.date)&&(!previous||x.eod||k.startsWith('FX:')||k.startsWith('ILN:'))).sort((a,b)=>b.date.localeCompare(a.date))[0];
   const fx=Promise.all([...currencies].map(async c=>{
     const k=c==='USD'?day:c+day;
     if(force)rateMemo.delete(k);
@@ -3292,16 +3395,26 @@ async function runEstimate(force=false){
   }));
   const px=new Map(),blocked=new Set(),list=[...symbols.values()];
   const providers=[S.fh&&'Finnhub',S.td&&'Twelve Data'].filter(Boolean);
+  if(previous)providers.reverse();
   const request=async p=>{
     for(const provider of providers){
       if(!current()||p.cur==='ILS'&&provider==='Finnhub')continue;
       const channel=provider+':'+p.cur;
       if(blocked.has(provider)||blocked.has(channel))continue;
-      const k=provider+':'+p.id;
+      const k=provider+':'+p.id+(previous?':eod:'+day:'');
       if(force)quoteMemo.delete(k);
       try{
-        const q=await cachedFetch(quoteMemo,k,EST_FRESH,()=>estimateQuote(p.ticker,provider,p.cur));
-        if(q&&recent(q.date)&&q.date<=clock[p.cur]){px.set(p.id,q);return}
+        const q=await cachedFetch(quoteMemo,k,EST_FRESH,()=>estimateQuote(p.ticker,provider,p.cur,previous?day:''));
+        if(q&&recent(q.date)&&q.date<=clock[p.cur]){
+          for(const close of q.closes||[]){
+            if(!recent(close.date)||!acceptedPrice(p,close))continue;
+            const key=p.id,point={key,...close,eod:true};
+            if(!history.has(key))history.set(key,new Map());
+            history.get(key).set(point.date,point);
+            record.quotes.push(point);
+          }
+          px.set(p.id,q);return
+        }
         quoteMemo.delete(k);
       }catch(e){
         if(['key','rate','access'].includes(e.message)){
@@ -3312,7 +3425,11 @@ async function runEstimate(force=false){
     }
   };
   // Fetch each market/symbol once, even when it appears in several accounts.
-  const queue=list.filter(p=>p.cur==='ILS'?S.td:providers.length);
+  const queue=list.filter(p=>{
+    if(previous&&!force&&saved(p.id)?.date===day)return false;
+    if(previous&&p.cur==='ILS'&&p.obs?.[0]?.file&&p.obs[0].date===day&&acceptedPrice(p,p.obs[0]))return false;
+    return p.cur==='ILS'?S.td:providers.length;
+  });
   for(let i=0;i<queue.length;i+=4){
     if(!current())return;
     await Promise.all(queue.slice(i,i+4).map(request));
@@ -3330,7 +3447,7 @@ async function runEstimate(force=false){
   if(currencies.has('USD')&&!r)warnings.add('לחשבון הדולרי נשמר שער העדכון כשאין שער חדש יותר');
   for(const c of currencies)if(!rates.has(c)&&c!=='USD')warnings.add('אין שער עדכני ל־'+c);
   if(list.some(p=>p.cur==='USD')&&!providers.length)warnings.add('למחירי ארה״ב הגדירו מפתח Finnhub או Twelve Data');
-  if(list.some(p=>p.cur==='ILS')&&!S.td)warnings.add('למחירי תל אביב נדרשת גישה מתאימה ב־Twelve Data');
+  if(!previous&&list.some(p=>p.cur==='ILS')&&!S.td)warnings.add('למחירי תל אביב נדרשת גישה מתאימה ב־Twelve Data');
   const candidate=(p,snap)=>{
     if(p.cash||!p.base)return null;
     const q=p.id&&px.get(p.id),obs=p.obs?.[0],prev=saved(priceKey(p));
@@ -3431,7 +3548,7 @@ async function runEstimate(force=false){
             }
           }
           currency+=fx;
-          if(q&&!q.cached&&!q.file&&q.provider!=='דוח אחזקות')record.quotes.push({key:priceKey(p),date:q.date,price:q.price});
+          if(q&&!q.cached&&!q.file&&q.provider!=='דוח אחזקות'&&!history.get(priceKey(p))?.get(q.date)?.eod)record.quotes.push({key:priceKey(p),date:q.date,price:q.price,eod:q.eod===true});
           if(ref!=null&&conversion>0&&q){
             market+=(repriceUSD(h,base,q.price)-ref)*conversion;
             line.kind='direct';line.source=q.provider+' · '+dshort(q.date);
@@ -3457,7 +3574,7 @@ async function runEstimate(force=false){
       if(paid)parts.push('כולל דיבידנד נטו מאומת');
       if(nh)parts.push('עודכנו '+np+' מתוך '+nh);
       if(skipped.length)parts.push('ללא תמחור מלא: '+skipped.slice(0,3).join(', ')+(skipped.length>3?' ועוד '+(skipped.length-3):''));
-      if(snap.date<day&&mult>0&&nh){
+      if(!previous&&snap.date<day&&mult>0&&nh){
         const value=portfolio+(market+bridge+paid+(usdAccount?0:currency))/mult;
         record.predictions.push({a:a.id,cur:a.cur,date:day,value,models:samples,sig:signature(snap.positions.map(p=>p.h))});
       }
@@ -3475,23 +3592,26 @@ async function runEstimate(force=false){
   const total=rows.reduce((n,row)=>n+row.now,0);
   if(!Number.isFinite(total))throw Error('invalid');
   dates.sort();
-  EST={at:Date.now(),day,total,dividends,accuracy,record,approximated,approxV,detail,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,
+  if(previous&&priced+approximated<holdN)warnings.add('חסרים שערים לחלק מהניירות. ניתן להשלים אותם בייבוא קובצי סוף יום');
+  EST={at:Date.now(),previous,day,total,dividends,accuracy,record,approximated,approxV,detail,base:last.total,date:u.date,acc,rows,priced,holdN,pricedV,holdV,rate,
     fxDelta,priceDelta,adjustment,older,needFX:!!currencies.size,hasFX:!!rates.size,missing,
     rates:[...rates],warnings:[...warnings],dates,sources:[...sources]};
 }
 
 function estHTML(lastC){
-  const fresh=EST&&EST.day===today()&&Date.now()-EST.at<EST_FRESH&&EST.base===lastC.total;
+  const fresh=EST&&EST.day===(EST.previous?priorDate():today())&&Date.now()-EST.at<EST_FRESH&&(EST.previous||EST.base===lastC.total);
   if(!fresh){
-    return `<section class="estWrap"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
+    return `<section class="estWrap"><div class="estPick"><button type="button" class="estBtn" data-est="run" ${estBusy?'disabled':''}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-      <span>${estBusy?'בודק שערים ומחירים…':'סך ההון המשוער להיום'}</span></button>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
+      <span>${estBusy?'בודק שערים…':'אומדן להיום'}</span></button>
+      <button type="button" class="estBtn" data-est="prior" ${estBusy?'disabled':''}><span>אומדן לאתמול</span></button></div>${estErr?`<p class="estErr">${esc(estErr)}</p>`:''}</section>`;
   }
   const d=EST.total-EST.base;
   const percent=v=>EST.holdV?Math.max(0,Math.min(100,100*v/EST.holdV)):0;
   const cover=percent(EST.pricedV),approx=percent(EST.approxV);
   const time=new Date(EST.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false});
   const notes=EST.warnings.map(esc);
+  if(EST.previous)notes.unshift('לכל נייר נבחר השער האחרון הזמין עד אתמול לפי שעון ישראל, עד שבוע אחורה. התאריכים בפירוט עשויים להיות שונים');
   if(EST.older)notes.unshift('החישוב מניח שהכמויות בקובץ האחרון של כל חשבון לא השתנו');
   for(const [ccy,q] of EST.rates)notes.push(`<bdi class="n">${ccy}/ILS ${q.rate.toFixed(ccy==='JPY'?6:4)}</bdi> מ־${dshort(q.date)}`);
   if(EST.dates.length){
@@ -3501,7 +3621,11 @@ function estHTML(lastC){
   const changes=(text,amount,available)=>`<div><small>${text}</small><bdi class="n ${cls(amount)}">${!available?'—':concealOverview?'••••':Math.abs(amount)<.5?'₪0':signedBy(amount,ils)}</bdi></div>`;
   const title=EST.priced||EST.approximated||EST.adjustment||EST.dividends?'שווי משוער':EST.needFX&&EST.hasFX?'אומדן לפי מט״ח':'לפי העדכון האחרון';
   return `<section class="estWrap"><div class="estCard">
-    <div class="estHead"><span>${title}<small class="estTime">חושב ב־<bdi>${time}</bdi></small></span><span class="estBtns">
+    <div class="estModes" role="group" aria-label="תאריך האומדן">
+      <button type="button" data-est="now" aria-pressed="${!EST.previous}">היום</button>
+      <button type="button" data-est="prior" aria-pressed="${EST.previous}">אתמול · ${dshort(priorDate())}</button>
+    </div>
+    <div class="estHead"><span>${EST.previous?'אומדן ל־'+dlong(EST.day):title}<small class="estTime">חושב ב־<bdi>${time}</bdi></small></span><span class="estBtns">
       <button type="button" data-est="run" aria-label="חישוב מחדש"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4"/></svg></button>
       <button type="button" data-est="close" aria-label="סגירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></span></div>
     <div class="estVal n">${concealOverview?'••••••':ils(EST.total)}</div>
@@ -3517,44 +3641,48 @@ function estHTML(lastC){
     <div class="estNote">סטייה מוחלטת ממוצעת משווי התיק בדוח, במטבע החשבון. ההשוואה דורשת אומדן שנשמר לפני הדוח לאותו יום וכמויות זהות. גם הפרשי שעות מסחר יכולים להשפיע.</div>
     ${EST.accuracy.length?EST.accuracy.map(x=>`<div class="estRow" style="grid-template-columns:1fr auto"><span class="estNm"><b>${esc(x.name)}</b><small>${x.n} השוואות</small></span><bdi class="n">${(100*x.error).toFixed(2)}%</bdi></div>`).join(''):'<p class="estNote">עדיין אין דוחות תואמים. חשבו אומדן לפני העלאת הדוח הבא.</p>'}
     <div class="estNote">כיול אומדן עקיף נבדק אחרי שש השוואות מתאימות לאותו נייר ומודל. הוא מופעל רק אם צמצם את הסטייה בבדיקה על תצפיות מאוחרות יותר.</div></details>
-    <details class="estMore"><summary>ייבוא שערים ישראליים</summary>
-    <div class="estNote">CSV או Excel עם מספר נייר, שער סגירה לא מתואם ותאריך, עד 400 ימים אחורה. לאומדן הנוכחי מתקבל שער עד שבוע. אם בקובץ אין מספר נייר, הזינו אותו כאן. תאריך בפורמט DD/MM/YYYY או YYYY-MM-DD. לשער אג״ח ל־100 ערך נקוב בחרו אגורות. יחידה מפורשת בכותרת קודמת לבחירה. השערים נשמרים במכשיר ובגיבוי.</div>
+    <details class="estMore" data-import-panel><summary>ייבוא שערים ישראליים</summary>
+    ${closeLinks(EST.day)}
+    <div class="estNote">CSV או Excel עם תאריך ושער נעילה לא מתואם. נבחר השער האחרון עד תאריך האומדן, עד שבוע אחורה. היחידה בכותרת גוברת על הבחירה. לכמה קבצים נדרש מספר נייר בעמודה או בשם הקובץ.</div>
     <div class="fld"><label for="singleNav">מספר נייר לקובץ יחיד</label><input type="text" id="singleNav" dir="ltr" inputmode="numeric" placeholder="לא חובה"></div>
     <div class="fld"><select class="pick1" aria-label="יחידת שער"  data-unit><option value="100">אגורות</option><option value="1">שקלים</option></select>
-    <label style="cursor:pointer;color:var(--tink)">בחירת קובץ<input hidden type="file" data-nav accept=".xlsx,.csv,.tsv,.txt"></label></div>
+    <label class="estFile">בחירת קבצים<input type="file" multiple data-nav accept=".xlsx,.csv,.tsv,.txt"></label></div>
     ${Object.keys(S.nav||{}).length?'<button type="button" class="estNote" data-clear-nav>הסרת שערים מיובאים</button>':''}</details>
-    <div class="estNote">${notes.length?notes.join(' · ')+'. ':''}שערי שוק עד שבוע מוצגים לפי תאריך המסחר המקומי. שערים ואומדנים להשוואה נשמרים במכשיר. האומדן אינו נשמר בעדכונים.</div>
+    <div class="estNote">${notes.length?notes.join(' · ')+'. ':''}שערי שוק עד שבוע מוצגים לפי תאריך המסחר המקומי. שערים נשמרים במכשיר. רק אומדני היום משתתפים במדידת הדיוק. האומדן אינו נשמר בעדכונים.</div>
   </div></section>`;
 }
 function wireEst(root){
   const input=root.querySelector('[data-nav]'),clear=root.querySelector('[data-clear-nav]');
+  root.querySelectorAll('[data-security]').forEach(a=>a.onclick=()=>{root.querySelector('#singleNav').value=a.dataset.security});
   const refresh=async change=>{
+    const prior=EST?.previous;
     if(PRIV()||!await commitEdit(change))return;
-    pageCache={};viewHome();const btn=root.querySelector('[data-est="run"]');if(btn)btn.click();
+    pageCache={};viewHome();const btn=root.querySelector(prior?'[data-est="prior"]':'[data-est="run"]');if(btn)btn.click();
   };
   if(clear)clear.onclick=()=>refresh(()=>{
     S.nav={};S.audit={...S.audit,quotes:(S.audit?.quotes||[]).filter(x=>!x.key.startsWith('ILN:'))};
   });
   if(input)input.onchange=async()=>{
-    const version=estimateVersion,file=input.files[0],unit=Number(root.querySelector('[data-unit]').value);
-    if(!file||PRIV())return;
-    input.value='';
+    const version=estimateVersion,files=[...input.files],unit=Number(root.querySelector('[data-unit]').value);
+    if(!files.length||PRIV()||!EST)return;
+    const date=EST.day,single=securityNo(root.querySelector('#singleNav').value);
+    input.value='';input.disabled=true;
     try{
-      const rows=await readSheet(file);
-      if(PRIV()||version!==estimateVersion||!input.isConnected)return;
-      const archive=new Map(),out=readNav(rows,unit,today(),archive,securityNo(root.querySelector('#singleNav').value));
+      const {out,quotes}=await closeBatch(files,unit,date,single);
+      if(PRIV()||version!==estimateVersion||!input.isConnected||EST?.day!==date)return;
       await refresh(()=>{
         Object.assign(S.nav,out);
-        S.audit=cleanAudit({quotes:[...archive.values()]},S.audit);
+        S.audit=cleanAudit({quotes},S.audit);
       });
-    }catch(e){toast(e.message||'קובץ השערים לא נקרא')}
+    }catch(e){toast(e.message||'קובץ השערים לא נקרא')}finally{input.disabled=false}
   };
   root.querySelectorAll('[data-est]').forEach(b=>b.onclick=async()=>{
     if(b.dataset.est==='close'){EST=null;estErr='';pageCache={};viewHome();return}
-    if(estBusy)return;const force=!!EST,version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
-    try{await runEstimate(force);if(version===estimateVersion)await keepEstimate(EST)}catch(e){
+    if(estBusy||b.getAttribute('aria-pressed')==='true')return;
+    const force=b.dataset.est==='run'&&!!EST,previous=b.dataset.est==='prior'||(force&&EST.previous),version=estimateVersion;estBusy=true;estErr='';EST=null;pageCache={};viewHome();
+    try{await runEstimate(force,previous);if(version===estimateVersion)await keepEstimate(EST)}catch(e){
       if(version!==estimateVersion)return;
-      estErr=e.message==='future'?'תאריך העדכון האחרון בעתיד. בדקו את התאריך.':'לא ניתן לחשב כעת. נסו שוב.';
+      estErr=e.message==='noBase'?'אין עדכון יתרה עד אתמול. נתונים מהיום לא נכללים באומדן היסטורי.':e.message==='future'?'תאריך העדכון האחרון בעתיד. בדקו את התאריך.':'לא ניתן לחשב כעת. נסו שוב.';
     }
     if(version!==estimateVersion)return;estBusy=false;pageCache={};if(tab==='home'&&!stack.length)viewHome();
   });
@@ -4135,14 +4263,14 @@ async function unzip(buf){
 }
 async function zipText(z,name){const e=z[name];if(!e)return null;return TD.decode(e.method===0?e.data:await inflateRaw(e.data))}
 const colOf=ref=>{let n=0;for(const ch of ref){const c=ch.charCodeAt(0);if(c<65||c>90)break;n=n*26+(c-64)}return n-1};
-function parseCsv(txt){
+function parseCsv(txt,separator=null){
   const rows=[];let row=[],f='',q=false;
   txt=txt.replace(/^﻿/,'');
   for(let i=0;i<txt.length;i++){
     const c=txt[i];
     if(q){ if(c==='"'){ if(txt[i+1]==='"'){f+='"';i++} else q=false } else f+=c }
     else if(c==='"')q=true;
-    else if(c===','||c==='\t'){row.push(f);f=''}
+    else if(separator?c===separator:c===','||c==='\t'){row.push(f);f=''}
     else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}
     else if(c!=='\r')f+=c;
   }
